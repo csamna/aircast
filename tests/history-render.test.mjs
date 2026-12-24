@@ -42,3 +42,19 @@ assert.equal(vm.runInContext("hourPalette('2027-01-01T00:00','2026-12-31')",ctx)
 assert.equal([...markup.matchAll(/class="(?:hour|aq-day compact-day) date-color-0 history-start[^"]*"/g)].length,6);
 assert.doesNotMatch(css,/\.history-start\{[^}]*border/);
 console.log('PASS: local today begins blue in all six cards; no left-border styling; scroll anchors remain');
+
+const palette2026=Array.from({length:15},(_,i)=>new Date(Date.parse('2026-12-25T00:00:00Z')+i*86400000).toISOString().slice(0,16));
+assert.deepEqual(palette2026.map(t=>vm.runInContext('hourPalette('+JSON.stringify(t)+',"2026-12-25")',ctx)),[0,1,2,3,4,5,6,0,1,2,3,4,5,6,0]);
+for(const cls of ['hour','aq-day']){
+  const light=new Set(),dark=new Set();
+  for(let i=0;i<7;i++){
+    const start='.'+cls+'.date-color-'+i+'{--date-border:';
+    const base=css.split('\n').find(l=>l.startsWith(start));
+    const themed=css.split('\n').find(l=>l.startsWith(':root[data-theme=dark] '+start));
+    assert.ok(base&&themed,'both themes define color '+i+' for '+cls);
+    light.add(base.split('--date-border:')[1].split(';')[0]);
+    dark.add(themed.split('--date-border:')[1].split(';')[0]);
+  }
+  assert.equal(light.size,7);assert.equal(dark.size,7);
+}
+console.log('PASS: seven distinct day colors, both themes and all card types, 7-day cycle across year boundary');

@@ -3,7 +3,7 @@ import {kasiSupported,selectSun} from './sun-data.js';
 import {hourlyModes,restoreHourlyModes,hourlyTimeline,dailyTimeline,maxProbability,graphMarkup,graphReadout,graphIndexAt} from './hourly-graphs.js';
 import {airSourceKeys,restoreCurrentAir,updateCurrentAir,currentAirView} from './air-cache.js';
 const DEFAULT_PROXY='https://aircast-api.csam-na.workers.dev';
-const VERSION='0.1.138', $=id=>document.getElementById(id), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const VERSION='0.1.139', $=id=>document.getElementById(id), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const defaults=[{id:'seoul',name:'서울 서대문구',lat:37.5791,lon:126.9368,station:'서대문구',area:'1100000000'},{id:'busan',name:'부산',lat:35.1796,lon:129.0756,station:'',area:'2600000000'},{id:'jeju',name:'제주',lat:33.4996,lon:126.5312,station:'',area:'5000000000'}];
 const catalog={weather:'현재 날씨',air:'미세먼지',hourly:'시간별 날씨',airHourly:'시간별 미세먼지',combinedHourly:'시간별 종합 예보',airDaily:'일별 미세먼지',combinedDaily:'일별 종합 예보',pollen:'꽃가루',week:'일별 날씨',sun:'일출·일몰'};
 function read(key,fallback){try{return JSON.parse(localStorage.getItem('aircast:'+key))??fallback}catch{return fallback}}
@@ -38,7 +38,7 @@ mq.addEventListener('change',theme);theme();applyScreenMargins();
 function n(x){return x===null||x===undefined||String(x).trim()===''||String(x)==='-'?null:Number.isFinite(Number(x))?Number(x):null}
 const fmt=(x,d=0)=>n(x)===null?'–':Number(n(x).toFixed(d))===0?(0).toFixed(d):n(x).toFixed(d);const hour=s=>s?.split('T')[1]?.slice(0,5)||'–';
 const hourDate=t=>/^\d{4}-\d{2}-\d{2}T/.test(t||'')?t.slice(5,10).replace('-','/'):'–';
-const hourPalette=(t,anchor)=>{const day=Date.parse(t.slice(0,10)+'T00:00:00Z'),start=Date.parse(anchor+'T00:00:00Z');return Number.isFinite(day)&&Number.isFinite(start)?((Math.round((day-start)/86400000)%3)+3)%3:0};
+const hourPalette=(t,anchor)=>{const day=Date.parse(t.slice(0,10)+'T00:00:00Z'),start=Date.parse(anchor+'T00:00:00Z');return Number.isFinite(day)&&Number.isFinite(start)?((Math.round((day-start)/86400000)%7)+7)%7:0};
 const hourHead=(t,prev,boundary=false,provider='',past=false,anchor='')=>'<div class="hour date-color-'+hourPalette(t,anchor)+(past?' history-past':'')+(boundary?' history-start':'')+(!prev||t.slice(0,10)!==prev.slice(0,10)?' day-start':'')+'"'+(provider?' title="'+esc(provider)+'"':'')+'><span class="hour-date">'+esc(hourDate(t))+'</span><span class="hour-time">'+esc(hour(t))+'</span>';
 const stamp=s=>s?esc(String(s).replace('T',' ').slice(0,16)):'–';
 function wx(c){c=n(c);if(c===null)return ['·','정보 없음'];if(c===0)return ['☀️','맑음'];if(c<=2)return ['🌤️','구름 조금'];if(c===3)return ['☁️','흐림'];if(c<=48)return ['🌫️','안개'];if(c<=57)return ['🌦️','이슬비'];if(c<=67)return ['🌧️','비'];if(c<=77)return ['❄️','눈'];if(c<=82)return ['🌧️','소나기'];if(c<=86)return ['🌨️','눈 소나기'];return ['⛈️','뇌우']}

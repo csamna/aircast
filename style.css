@@ -10,10 +10,18 @@
 .hour.date-color-0{--date-border:#94b9e8;--date-ink:#48678e}
 .hour.date-color-1{--date-border:#efb681;--date-ink:#8b5b36}
 .hour.date-color-2{--date-border:#dea0c2;--date-ink:#865674}
+.hour.date-color-3{--date-border:#8acb93;--date-ink:#397344}
+.hour.date-color-4{--date-border:#b7a1e6;--date-ink:#6d5295}
+.hour.date-color-5{--date-border:#e1cc75;--date-ink:#79621c}
+.hour.date-color-6{--date-border:#78c8c6;--date-ink:#276d70}
 .hour .hour-date{color:var(--date-ink,var(--muted))}.hour.day-start .hour-date{font-weight:750}
 :root[data-theme=dark] .hour.date-color-0{--date-border:#a0bfeb;--date-ink:#b8d1f2}
 :root[data-theme=dark] .hour.date-color-1{--date-border:#e9b58b;--date-ink:#f1caa8}
 :root[data-theme=dark] .hour.date-color-2{--date-border:#dfa5c6;--date-ink:#ebc1da}
+:root[data-theme=dark] .hour.date-color-3{--date-border:#95d4a0;--date-ink:#b8e7be}
+:root[data-theme=dark] .hour.date-color-4{--date-border:#beacee;--date-ink:#d8c9f6}
+:root[data-theme=dark] .hour.date-color-5{--date-border:#ead68a;--date-ink:#f2e1a8}
+:root[data-theme=dark] .hour.date-color-6{--date-border:#86d2d0;--date-ink:#afe9e6}
 
 /* Air forecasts and combined cards */
 .aq-hourly{grid-auto-columns:100px}.aq-hourly .hour{padding:10px 6px}.aq-hourly .aq-badge{margin:6px 0 4px}.aq-values{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 12px;font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}.aq-hourly .aq-values{flex-direction:column;gap:1px}.aq-values b{color:var(--ink);font-weight:700}.hour .aq-values span{font-size:11px}.aq-badge{display:inline-block;font-size:12px;font-weight:750;line-height:1.35;overflow-wrap:normal}.hour .aq-badge{font-size:12px}.hour .aq-badge.good{color:var(--good)}.hour .aq-badge.fair{color:var(--fair)}.hour .aq-badge.bad{color:var(--bad)}.hour .aq-badge.very{color:var(--very)}.aq-partial,.aq-provider{font-size:10px;color:var(--muted);display:block}.aq-days{display:grid;gap:8px}.aq-day{background:var(--bg);padding:10px 12px;border-radius:12px;display:grid;gap:6px}.aq-day-top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px}.aq-day-top>strong{font-size:13px}.aq-day-weather{display:flex;align-items:center;gap:5px;flex-wrap:wrap;font-size:12px}.aq-day-weather small{color:var(--muted)}.aq-day .aq-values{justify-content:flex-start;font-size:12px}.aq-periods{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;border-top:1px solid var(--line);padding-top:6px}.aq-periods>div{display:grid;text-align:center;gap:2px}.aq-periods small{font-size:11px;color:var(--muted)}
@@ -101,9 +109,17 @@ footer details>div{margin-top:6px}
 .aq-day.date-color-0{--date-border:#94b9e8;--date-ink:#48678e}
 .aq-day.date-color-1{--date-border:#efb681;--date-ink:#8b5b36}
 .aq-day.date-color-2{--date-border:#dea0c2;--date-ink:#865674}
+.aq-day.date-color-3{--date-border:#8acb93;--date-ink:#397344}
+.aq-day.date-color-4{--date-border:#b7a1e6;--date-ink:#6d5295}
+.aq-day.date-color-5{--date-border:#e1cc75;--date-ink:#79621c}
+.aq-day.date-color-6{--date-border:#78c8c6;--date-ink:#276d70}
 :root[data-theme=dark] .aq-day.date-color-0{--date-border:#a0bfeb;--date-ink:#b8d1f2}
 :root[data-theme=dark] .aq-day.date-color-1{--date-border:#e9b58b;--date-ink:#f1caa8}
 :root[data-theme=dark] .aq-day.date-color-2{--date-border:#dfa5c6;--date-ink:#ebc1da}
+:root[data-theme=dark] .aq-day.date-color-3{--date-border:#95d4a0;--date-ink:#b8e7be}
+:root[data-theme=dark] .aq-day.date-color-4{--date-border:#beacee;--date-ink:#d8c9f6}
+:root[data-theme=dark] .aq-day.date-color-5{--date-border:#ead68a;--date-ink:#f2e1a8}
+:root[data-theme=dark] .aq-day.date-color-6{--date-border:#86d2d0;--date-ink:#afe9e6}
 @media(min-width:650px){.aq-days.compact-days{grid-auto-columns:164px;gap:10px}}
 
 /* One expandable control per forecast card; inline detail preserves horizontal scroll. */
