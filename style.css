@@ -137,3 +137,17 @@ footer details>div{margin-top:6px}
 /* Current air quality freshness, independent from dashboard-wide status. */
 .air-freshness{margin:10px 0 0;font-size:12px;color:var(--muted);line-height:1.45}
 .air-freshness.attention{font-weight:650;color:var(--text)}
+
+/* Settings: keep header, navigation and one common save action outside the scroll area. */
+#settings[open]{display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;height:min(650px,88dvh);max-width:calc(100vw - 16px)}
+#settings .settings-tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--surface)}
+#settings .settings-tab{min-width:0;min-height:40px;padding:6px 2px;border:1px solid transparent;border-radius:10px;color:var(--muted);font-size:13px;font-weight:650;white-space:nowrap}
+#settings .settings-tab[aria-selected=true]{color:var(--accent);background:var(--bg);border-color:var(--line);font-weight:750}
+#settings .settings-scroll{padding:0 18px 18px;min-height:0;max-height:none;overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+#settings .settings-panel{min-width:0}
+#settings .settings-panel[hidden]{display:none!important}
+#settings .settings-panel h3:first-child{margin-top:16px}
+#settings .settings-footer{padding:12px 18px max(12px,env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--surface)}
+#settings .settings-footer .primary{width:100%;min-height:44px}
+#settings .pwa-update-panel{border-bottom:0}
+@media(max-width:360px){#settings .settings-tabs{gap:2px;padding:7px 7px}#settings .settings-tab{font-size:12px}#settings .settings-scroll{padding-left:14px;padding-right:14px}#settings .settings-footer{padding-left:14px;padding-right:14px}}
