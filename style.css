@@ -7,10 +7,10 @@
 
 /* Distinct calendar-date accents; top edge only, no surrounding border. */
 .hour{box-shadow:inset 0 3px 0 var(--date-border,var(--line))}
-.hour.date-color-0{--date-border:#2563eb;--date-ink:#2456b5}
-.hour.date-color-1{--date-border:#ea7600;--date-ink:#a64e00}
-.hour.date-color-2{--date-border:#c52b79;--date-ink:#a32162}
+.hour.date-color-0{--date-border:#94b9e8;--date-ink:#48678e}
+.hour.date-color-1{--date-border:#efb681;--date-ink:#8b5b36}
+.hour.date-color-2{--date-border:#dea0c2;--date-ink:#865674}
 .hour .hour-date{color:var(--date-ink,var(--muted))}.hour.day-start .hour-date{font-weight:750}
-:root[data-theme=dark] .hour.date-color-0{--date-border:#6ea8ff;--date-ink:#a8caff}
-:root[data-theme=dark] .hour.date-color-1{--date-border:#ff9c46;--date-ink:#ffc58b}
-:root[data-theme=dark] .hour.date-color-2{--date-border:#f16aa7;--date-ink:#ffadd1}
+:root[data-theme=dark] .hour.date-color-0{--date-border:#a0bfeb;--date-ink:#b8d1f2}
+:root[data-theme=dark] .hour.date-color-1{--date-border:#e9b58b;--date-ink:#f1caa8}
+:root[data-theme=dark] .hour.date-color-2{--date-border:#dfa5c6;--date-ink:#ebc1da}
