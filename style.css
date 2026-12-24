@@ -21,3 +21,18 @@
 :root{--aq0:#225d9a;--aq1:#17769b;--aq2:#167b71;--aq3:#3a7737;--aq4:#a35a00;--aq5:#b4471e;--aq6:#ba363c;--aq7:#63376f}
 :root[data-theme=dark]{--aq0:#91bfff;--aq1:#80d0ef;--aq2:#6ad9c3;--aq3:#a3d888;--aq4:#f4c276;--aq5:#ffa27b;--aq6:#ff8f98;--aq7:#e4a7f3}
 @media(min-width:650px){.aq-hourly{grid-auto-columns:112px}}
+
+/* Optional fixed top/bottom clearance, independent of normal safe-area padding. */
+:root{--extra-top:0px;--extra-bottom:0px}
+:root[data-screen-margin=on] body{
+ height:100vh;height:100dvh;overflow:hidden;
+ padding-top:var(--extra-top);padding-bottom:var(--extra-bottom);
+}
+:root[data-screen-margin=on] .shell{height:100%;min-height:0;overflow-y:auto;overscroll-behavior-y:contain}
+:root[data-screen-margin=on] dialog{
+ top:var(--extra-top);bottom:var(--extra-bottom);
+ max-height:min(88dvh,calc(100dvh - var(--extra-top) - var(--extra-bottom) - 12px));
+}
+:root[data-screen-margin=on] .scroll{
+ max-height:calc(min(88dvh,calc(100dvh - var(--extra-top) - var(--extra-bottom) - 12px)) - 72px);
+}
