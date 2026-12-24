@@ -71,3 +71,41 @@ footer details>div{margin-top:6px}
 .aq-day .aq-periods{gap:3px;margin-top:3px}
 .aq-day .aq-periods .aq-badge{font-size:10.5px;line-height:1.3;word-break:keep-all}
 @media(min-width:650px){.aq-days{grid-auto-columns:190px;gap:10px}.weather-days{grid-auto-columns:94px}}
+
+/* Compact daily forecasts: two pollutant grades, period summary and details. */
+.aq-days.compact-days{grid-auto-columns:152px;gap:8px}
+.aq-day.compact-day{gap:8px;padding:12px 8px 8px}
+.compact-day .aq-day-top{margin-bottom:1px}
+.daily-grade-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+.daily-grade-grid>div{display:flex;flex-direction:column;align-items:center;gap:3px;min-width:0}
+.daily-pollutant{font-size:11px;color:var(--muted)}
+.daily-grade-grid .aq-badge{font-size:13px;line-height:1.35;min-height:2.7em;display:grid;align-content:start;word-break:keep-all}
+.daily-source-label{font-size:10px;color:var(--muted);line-height:1.3}
+.compact-day .aq-periods{margin-top:0;padding-top:8px}
+.compact-day .aq-periods .aq-badge{font-size:11px;word-break:keep-all}
+.day-detail-button{margin-top:auto;padding:8px 4px 3px;border-top:1px solid var(--line);font-size:11px;color:var(--muted);font-weight:650;display:flex;justify-content:center;align-items:center;gap:5px;min-height:30px}
+.day-detail-button:hover{color:var(--accent)}
+.daily-notice{font-size:12px;color:var(--muted);margin:0 0 10px;line-height:1.45}
+.day-details-body{padding-top:12px}
+.day-detail-section{padding:13px 0;border-bottom:1px solid var(--line)}
+.day-detail-section:first-child{padding-top:0}
+.day-detail-section:last-child{border-bottom:0}
+.day-detail-section h3{margin:0 0 10px;font-size:14px}
+.detail-grade-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.detail-grade-grid>div{background:var(--bg);border-radius:10px;padding:9px;text-align:center;display:grid;gap:3px}
+.detail-grade-grid>div>span:first-child,.detail-grade-grid small{font-size:11px;color:var(--muted)}
+.detail-grade-grid .aq-badge{font-size:15px}
+.day-detail-meta{margin:9px 0 0;display:grid;gap:4px;font-size:12px;color:var(--muted)}
+.day-detail-meta>div{display:grid;grid-template-columns:84px minmax(0,1fr);gap:8px}
+.day-detail-meta dt{font-weight:650}.day-detail-meta dd{margin:0;overflow-wrap:anywhere}
+.day-detail-periods{display:grid;gap:10px;margin-top:12px}
+.day-detail-periods h4{font-size:12px;margin:0 0 5px}
+.day-detail-periods h4 small{font-weight:400;color:var(--muted)}
+.detail-weather{display:flex;align-items:center;gap:10px}.detail-weather>span{font-size:28px}
+.aq-day.date-color-0{--date-border:#94b9e8;--date-ink:#48678e}
+.aq-day.date-color-1{--date-border:#efb681;--date-ink:#8b5b36}
+.aq-day.date-color-2{--date-border:#dea0c2;--date-ink:#865674}
+:root[data-theme=dark] .aq-day.date-color-0{--date-border:#a0bfeb;--date-ink:#b8d1f2}
+:root[data-theme=dark] .aq-day.date-color-1{--date-border:#e9b58b;--date-ink:#f1caa8}
+:root[data-theme=dark] .aq-day.date-color-2{--date-border:#dfa5c6;--date-ink:#ebc1da}
+@media(min-width:650px){.aq-days.compact-days{grid-auto-columns:164px;gap:10px}}

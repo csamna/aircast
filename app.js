@@ -1,5 +1,5 @@
 const DEFAULT_PROXY='https://aircast-api.csam-na.workers.dev';
-const VERSION='0.1.116', $=id=>document.getElementById(id), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const VERSION='0.1.117', $=id=>document.getElementById(id), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const defaults=[{id:'seoul',name:'서울 서대문구',lat:37.5791,lon:126.9368,station:'서대문구',area:'1100000000'},{id:'busan',name:'부산',lat:35.1796,lon:129.0756,station:'',area:'2600000000'},{id:'jeju',name:'제주',lat:33.4996,lon:126.5312,station:'',area:'5000000000'}];
 const catalog={weather:'현재 날씨',air:'미세먼지',hourly:'시간별 날씨',airHourly:'시간별 미세먼지',combinedHourly:'시간별 종합 예보',airDaily:'일별 미세먼지',combinedDaily:'일별 종합 예보',pollen:'꽃가루',week:'주간 날씨',sun:'일출·일몰'};
 function read(key,fallback){try{return JSON.parse(localStorage.getItem('aircast:'+key))??fallback}catch{return fallback}}
@@ -128,9 +128,10 @@ function render(){
  const modelDates=prefs.airForecastSource==='official'?[]:aqDays.map(d=>d.d);
  const shownDates=[...new Set([...officialDates,...modelDates])].sort().slice(0,5);
  const officialRank=['좋음','보통','나쁨','매우나쁨'],officialClass=['good','fair','bad','very'];
- const officialGrade=g=>{const i=officialRank.indexOf(String(g||'').replace(/\s/g,''));return i<0?'<span class="aq-badge">미제공</span>':'<span class="aq-badge '+officialClass[i]+'">'+(i===3?'매우 나쁨':officialRank[i])+'</span>'};
- const officialDetails=o=>'<div class="aq-values"><span>PM10 '+officialGrade(o.PM10?.grade)+'</span><span>PM2.5 '+officialGrade(o.PM25?.grade)+'</span></div>';
- const officialBadge=o=>{const g=[o.PM10?.grade,o.PM25?.grade].map(s=>officialRank.indexOf(String(s||'').replace(/\s/g,'')));return officialGrade(officialRank[Math.max(...g)])};
+ const officialIndex=g=>officialRank.indexOf(String(g||'').replace(/\s/g,''));
+ const officialGrade=g=>{const i=officialIndex(g);return i<0?'<span class="aq-badge">미제공</span>':'<span class="aq-badge '+officialClass[i]+'">'+(i===3?'매우 나쁨':officialRank[i])+'</span>'};
+ const modelGrade=(value,small)=>{const [,label,cls]=level(value,small);return '<span class="aq-badge '+cls+'">'+esc(label)+'</span>'};
+ const hasOfficialGrade=o=>!!o&&(officialIndex(o.PM10?.grade)>=0||officialIndex(o.PM25?.grade)>=0);
  const airNoteRows=[['자료 유형','CAMS 모델 예측 (실측 아님)'],['표시 기준',scaleName()+' · 두 오염물질 중 높은 등급'],['농도 단위','㎍/㎥']];
  const emptyForecast=empty('미세먼지 예보 자료 없음');
  const modelHours=new Map((hr.time||[]).map((t,i)=>[t,{temp:hr.temperature_2m?.[i],code:hr.weather_code?.[i],pop:hr.precipitation_probability?.[i],provider:'Open-Meteo'}]));
@@ -144,37 +145,60 @@ function render(){
  const providerText=list=>list.length?list.join(' / '):'미제공';
  const hourlyAirMarkup=combined=>'<div class="hourly aq-hourly">'+airHours.map((r,i)=>{const f=combined?weatherAt(r.t):null;return hourHead(r.t,airHours[i-1]?.t)+(combined?'<div class="wx">'+wx(f?.code)[0]+'</div><strong>'+fmt(f?.temp)+'°</strong><small>☂ '+fmt(f?.pop)+'%</small>'+((hourProviders.length>1||!f)?'<small class="aq-provider">'+providerLabel(f)+'</small>':''):'')+airBadge(r.a,r.b)+airValues(r.a,r.b)+'</div>'}).join('')+'</div>';
  const periodsMarkup=d=>'<div class="aq-periods">'+d.periods.map(s=>'<div><small>'+s.label+'</small>'+airBadge(s.a,s.b)+'</div>').join('')+'</div>';
- const hasOfficial=shownDates.some(date=>prefs.airForecastSource!=='model'&&officialAirDays[date]);
- const showOfficial=prefs.airForecastSource==='official'||hasOfficial;
- const showModel=prefs.airForecastSource!=='official';
- const hasModel=showModel&&shownDates.some(date=>modelAirDays.has(date));
- const dailyAirMarkup=combined=>'<div class="aq-days" aria-label="날짜별 미세먼지 예보">'+shownDates.map(date=>{
-  const f=combined?weatherDay(date):null,d=modelAirDays.get(date),o=showOfficial?officialAirDays[date]:null;
-  return '<article class="aq-day date-color-'+hourPalette(date+'T00:00')+'"><div class="aq-day-top"><strong>'+esc(dateLabel(date))+'</strong></div>'+
-  (combined?'<div class="aq-day-weather"><span class="wx">'+wx(f?.code)[0]+'</span><div><b>'+fmt(f?.min)+'° / '+fmt(f?.max)+'°</b>'+((dayProviders.length>1||!f)?'<small>'+providerLabel(f)+'</small>':'')+'</div></div>':'')+
-  (showOfficial?'<div class="aq-day-section"><div class="aq-day-label">공식 일평균</div>'+(o?officialBadge(o)+officialDetails(o):'<span class="aq-unavailable">미제공</span>')+'</div>':'')+
-  (showModel?'<div class="aq-day-section"><div class="aq-day-label">'+(hasOfficial?'보조 모델':'모델 일평균')+'</div>'+(d?airBadge(d.a,d.b)+airValues(d.a,d.b)+periodsMarkup(d):'<span class="aq-unavailable">미제공</span>')+'</div>':'')+'</article>';
- }).join('')+'</div>';
- const officialIssueRows=()=>{
-  const groups=new Map();
-  for(const date of shownDates){
-   const o=officialAirDays[date];if(!o||!hasOfficial)continue;
-   const a=fullStamp(o.PM10?.issued),b=fullStamp(o.PM25?.issued);
-   const key=a===b?a:'PM10 '+a+' / PM2.5 '+b;
-   if(!groups.has(key))groups.set(key,[]);groups.get(key).push(date.slice(5).replace('-','/'));
-  }
-  return [...groups].map(([issued,dates])=>[dates.join(' · ')+' 발표',issued]);
+ const officialOnly=prefs.airForecastSource==='official',modelOnly=prefs.airForecastSource==='model',detailScale=prefs.airScale==='detail8';
+ const officialOnly8=officialOnly&&detailScale,auto8=!officialOnly&&!modelOnly&&detailScale;
+ // The official forecast provides grade categories, not concentration. Never infer an 8-level grade from them.
+ const dayForecast=date=>{
+  const o=modelOnly?null:officialAirDays[date],d=officialOnly?null:modelAirDays.get(date);
+  const primary=officialOnly?'official':modelOnly||auto8?'model':hasOfficialGrade(o)?'official':'model';
+  const available=primary==='official'?hasOfficialGrade(o):!!d&&(pollutant(d.a)!==null||pollutant(d.b)!==null);
+  return {o,d,primary,available};
  };
- const dailySources=combined=>sourceInfo([combined?'날씨 '+providerText(dayProviders):null,hasOfficial?'공식 에어코리아':null,hasModel?'모델 Open-Meteo':null].filter(Boolean).join(' · ')||'자료 출처',[
-  ...(combined?[['날씨',providerText(dayProviders)],['기상청 발표',dayProviders.includes('기상청')?fullStamp(data.official?.forecastTime):null]]:[]),
-  ...(hasOfficial?[['공식 예보',region+' · 국내 4단계 일평균 등급 (시간별·농도 미제공)'],...officialIssueRows()]:[]),
-  ...(hasModel?[['모델 예측',scaleName()+' · 농도 (㎍/㎥)'],['시간대 평균','아침 06–11시 / 점심 12–17시 / 저녁 18–23시']]:[])
- ]);
+ const forecastDays=new Map(shownDates.map(date=>[date,dayForecast(date)]));
+ const primarySources=[...new Set([...forecastDays.values()].filter(r=>r.available).map(r=>r.primary))];
+ const hasOfficial=!modelOnly&&shownDates.some(date=>hasOfficialGrade(officialAirDays[date]));
+ const hasModel=!officialOnly&&shownDates.some(date=>modelAirDays.has(date));
+ const pairGrades=(g10,g25)=>'<div class="daily-grade-grid"><div><span class="daily-pollutant">PM10</span>'+g10+'</div><div><span class="daily-pollutant">PM2.5</span>'+g25+'</div></div>';
+ const dailyAirMarkup=combined=>'<div class="aq-days compact-days" aria-label="날짜별 미세먼지 예보">'+shownDates.map(date=>{
+  const f=combined?weatherDay(date):null,{o,d,primary,available}=forecastDays.get(date);
+  const grade10=primary==='official'?officialGrade(o?.PM10?.grade):modelGrade(d?.a,false);
+  const grade25=primary==='official'?officialGrade(o?.PM25?.grade):modelGrade(d?.b,true);
+  const primaryLabel=primary==='official'?'공식':'모델';
+  return '<article class="aq-day compact-day date-color-'+hourPalette(date+'T00:00')+'"><div class="aq-day-top"><strong>'+esc(dateLabel(date))+'</strong></div>'+
+  (combined?'<div class="aq-day-weather"><span class="wx">'+wx(f?.code)[0]+'</span><div><b>'+fmt(f?.min)+'° / '+fmt(f?.max)+'°</b>'+((dayProviders.length>1||!f)?'<small>'+providerLabel(f)+'</small>':'')+'</div></div>':'')+
+  pairGrades(grade10,grade25)+
+  ((primarySources.length>1||!available)?'<span class="daily-source-label">'+(available?primaryLabel:primaryLabel+' 미제공')+'</span>':'')+
+  (!officialOnly?(d?periodsMarkup(d):'<div class="aq-periods">'+['아침','점심','저녁'].map(label=>'<div><small>'+label+'</small><span class="aq-badge">미제공</span></div>').join('')+'</div>'):'')+
+  '<button type="button" class="day-detail-button" data-day-detail="'+esc(date)+'" data-combined="'+(combined?'1':'0')+'" aria-label="'+esc(dateLabel(date))+' '+(combined?'종합 예보':'미세먼지')+' 자세히 보기">자세히 보기 <span aria-hidden="true">›</span></button></article>';
+ }).join('')+'</div>';
+ const detailRows=rows=>'<dl class="day-detail-meta">'+rows.filter(([label,value])=>value!==null&&value!==undefined&&value!=='').map(([label,value])=>'<div><dt>'+esc(label)+'</dt><dd>'+esc(value)+'</dd></div>').join('')+'</dl>';
+ const detailModelPair=(a,b)=>'<div class="detail-grade-grid"><div><span>PM10</span>'+modelGrade(a,false)+'<small>'+esc(pmText(a))+' ㎍/㎥</small></div><div><span>PM2.5</span>'+modelGrade(b,true)+'<small>'+esc(pmText(b))+' ㎍/㎥</small></div></div>';
+ const detailOfficialPair=o=>'<div class="detail-grade-grid"><div><span>PM10</span>'+officialGrade(o?.PM10?.grade)+'</div><div><span>PM2.5</span>'+officialGrade(o?.PM25?.grade)+'</div></div>';
+ const detailMarkup=(date,combined)=>{
+  const {o,d,primary}=forecastDays.get(date),f=combined?weatherDay(date):null;
+  const section=(title,body)=>'<section class="day-detail-section"><h3>'+esc(title)+'</h3>'+body+'</section>';
+  const officialBlock=()=>section('에어코리아 · 공식 4단계'+(primary==='official'?' (기본 표시)':''),o?detailOfficialPair(o)+detailRows([['예보 지역',region],['PM10 발표',fullStamp(o.PM10?.issued)],['PM2.5 발표',fullStamp(o.PM25?.issued)],['제공 정보','일평균 등급 · 농도 미제공']]):empty('공식 일별 예보 미제공'));
+  const modelBlock=()=>section('Open-Meteo · '+scaleName()+(primary==='model'?' (기본 표시)':''),d?detailModelPair(d.a,d.b)+detailRows([['자료 유형','CAMS 모델 일평균 (실측 아님)'],['발표 시각','API 미제공']])+'<div class="day-detail-periods">'+d.periods.map((s,i)=>'<div><h4>'+s.label+' <small>'+['06–11시','12–17시','18–23시'][i]+'</small></h4>'+detailModelPair(s.a,s.b)+'</div>').join('')+'</div>':empty('모델 예측 미제공'));
+  return (combined?section('날씨',f?'<div class="detail-weather"><span>'+wx(f.code)[0]+'</span><strong>'+fmt(f.min)+'° / '+fmt(f.max)+'°</strong></div>'+detailRows([['출처',f.provider],['발표 시각',f.provider==='기상청'?fullStamp(data.official?.forecastTime):'API 미제공']]):empty('날씨 미제공')):'')+
+  (primary==='official'?(!modelOnly?officialBlock():'')+(!officialOnly?modelBlock():''):(!officialOnly?modelBlock():'')+(!modelOnly?officialBlock():''));
+ };
+ const dailyNotice=officialOnly8?'<p class="daily-notice">에어코리아 공식 일별 예보는 4단계만 제공됩니다.</p>':'';
+ const dailySources=combined=>{
+  const dailyScale=officialOnly?'국내 4단계':scaleName();
+  const mainSource=officialOnly?'에어코리아':modelOnly||auto8?'Open-Meteo':primarySources.length===1?(primarySources[0]==='official'?'에어코리아':'Open-Meteo'):primarySources.length>1?'에어코리아 / Open-Meteo':'미제공';
+  return sourceInfo('일평균: '+mainSource+' · '+dailyScale+(!officialOnly?' / 시간대: 모델':''),[
+   ...(combined?[['날씨',providerText(dayProviders)],['기상청 발표',dayProviders.includes('기상청')?fullStamp(data.official?.forecastTime):null]]:[]),
+   ['일평균 기준',dailyScale],['공식 예보',hasOfficial?'에어코리아 · 지역별 4단계 일평균 등급':null],
+   ['모델 예보',hasModel?'Open-Meteo · CAMS 모델 예측 (실측 아님)':null],
+   ['시간대 평균',!officialOnly?'아침 06–11시 / 점심 12–17시 / 저녁 18–23시':null],
+   ['8단계 안내',auto8?'일평균은 모델 8단계 사용, 공식 4단계는 자세히 보기에서 확인':officialOnly8?'공식 일별 예보는 4단계만 가능':null]
+  ]);
+ };
  const dailyMissing=empty(prefs.airForecastSource==='official'&&!region?'설정에서 에어코리아 예보 지역을 선택하세요.':'일별 미세먼지 예보 미제공');
  content.airHourly=card('시간별 미세먼지',airHours.length?hourlyAirMarkup(false)+sourceInfo('모델 예보 · '+scaleName(),airNoteRows):emptyForecast,'Open-Meteo','wide');
- content.airDaily=card('일별 미세먼지',shownDates.length?dailyAirMarkup(false)+dailySources(false):dailyMissing,'','wide');
+ content.airDaily=card('일별 미세먼지',dailyNotice+(shownDates.length?dailyAirMarkup(false)+dailySources(false):dailyMissing),'','wide');
  content.combinedHourly=card('시간별 종합 예보',airHours.length?hourlyAirMarkup(true)+sourceInfo('날씨 '+providerText(hourProviders)+' · 대기질 Open-Meteo',[['날씨',providerText(hourProviders)],['기상청 발표',hourProviders.includes('기상청')?fullStamp(data.official?.forecastTime):null],...airNoteRows]):emptyForecast,'날씨 + 대기질','wide');
- content.combinedDaily=card('일별 종합 예보',shownDates.length?dailyAirMarkup(true)+dailySources(true):dailyMissing,'날씨 + 대기질','wide');
+ content.combinedDaily=card('일별 종합 예보',dailyNotice+(shownDates.length?dailyAirMarkup(true)+dailySources(true):dailyMissing),'날씨 + 대기질','wide');
  const pitems=[['oak','🌳','참나무'],['pine','🌲','소나무'],['weeds','🌿','잡초류']];
  content.pollen=card('꽃가루 위험지수','<div class="pollengrid">'+pitems.map(([id,emoji,label])=>{const row=data.official?.pollen?.[id];let x=n(row?.today);let valid=pollenInSeason(id)&&x!==null&&x>=0&&x<=3;return '<div class="pollen"><span class="plant">'+emoji+'</span><strong>'+label+'</strong><small class="'+(valid?['good','fair','bad','very'][x]:'')+'">'+(pollenInSeason(id)?valid?['낮음','보통','높음','매우 높음'][x]:'정보 없음':'비시즌')+'</small>'+(valid?'<small>내일 '+(['낮음','보통','높음','매우 높음'][n(row.tomorrow)]||'–')+'</small>':'')+'</div>'}).join('')+'</div>'+sourceInfo('위험지수 예보'+(!prefs.proxy?' · 연동 필요':!p.area?' · 지역 설정 필요':''),[['자료 유형','꽃가루 위험지수 예보'],['연동 상태',!prefs.proxy?'중계 서버 설정 필요':!p.area?'지역코드 설정 필요':null]]),'기상청');
  const useKDays=prefs.weekSource!=='model'&&kDays.length>0;
@@ -183,6 +207,7 @@ function render(){
  else content.week=card('일별 날씨',prefs.weekSource!=='official'&&daily.time?.length?weekMarkup(daily.time.slice(0,7).map((d,i)=>[d,daily.temperature_2m_min?.[i],daily.temperature_2m_max?.[i],daily.weather_code?.[i]]))+sourceInfo('일별 모델 예보',[['기간','최대 7일'],['자료 유형','모델 예측']]):empty('일별 예보 없음')+(prefs.weekSource==='official'?officialMissing:''),prefs.weekSource==='official'?'기상청':'Open-Meteo','wide');
  content.sun=card('일출 · 일몰',daily.sunrise?.length?'<div class="facts" style="grid-template-columns:1fr 1fr;margin:0;border:0;padding:0">'+fact('🌅 일출',esc(hour(daily.sunrise[0])))+fact('🌇 일몰',esc(hour(daily.sunset[0])))+'</div>'+source('위치별 계산값'):empty('일출·일몰 정보 없음'),'Open-Meteo');
  $('dashboard').innerHTML=prefs.order.filter(id=>prefs.enabled.includes(id)&&content[id]&&!(id==='pollen'&&prefs.hidePollen&&!pitems.some(([id])=>pollenInSeason(id)))).map(id=>content[id]).join('')||card('표시할 정보 없음',empty('설정에서 원하는 항목을 켜 주세요.'));
+ $('dashboard').onclick=e=>{const b=e.target.closest?.('[data-day-detail]');if(!b||!forecastDays.has(b.dataset.dayDetail))return;const date=b.dataset.dayDetail,combined=b.dataset.combined==='1';$('dayDetailsTitle').textContent=dateLabel(date)+' '+(combined?'종합 예보':'미세먼지');$('dayDetailsBody').innerHTML=detailMarkup(date,combined);$('dayDetailsDialog').showModal()};
  const last=data.savedAt?new Date(data.savedAt).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'}):'';
  $('status').textContent=busy?'갱신 중…':errors.length?(data.savedAt?'일부 실패 · 저장 자료 '+last:'연결 실패 · 다시 시도해 주세요'):last?'갱신 '+last:'데이터 없음';
  if(data.cached&&!busy)$('status').textContent='저장 자료 · '+(last||'갱신 시간 없음')+' · 최신 아님';
