@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {mapGrade,mapPopup,mapURL,validMapPayload} from '../air-map.js';
+import {mapGrade,mapPopup,mapURL,validMapPayload,simplifyBaseStyle,markerMode,visibleStationLabels} from '../air-map.js';
 const scale={pm10:[30,80,150],pm25:[15,35,75],labels:['좋음','보통','나쁨','매우 나쁨'],colors:['good','fair','bad','very']};
 const now=Date.now(),s={name:'<측정소>',region:'서울',network:'도시대기',lat:37.57,lon:126.94,pm10:45,pm25:40,ts:now-3600000,time:'2026-12-25 00:00',addr:'<script>'};
 assert.equal(mapGrade(s,'pm10',scale,now).label,'보통');
@@ -14,3 +14,18 @@ assert.ok(validMapPayload({source:'AirKorea',fetchedAt:now,stations:[s]}));asser
 const html=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8'),app=fs.readFileSync(new URL('../app.js',import.meta.url),'utf8'),js=fs.readFileSync(new URL('../air-map.js',import.meta.url),'utf8'),version=JSON.parse(fs.readFileSync(new URL('../version.json',import.meta.url),'utf8'));
 assert.match(html,/id="map-panel" role="tabpanel" aria-labelledby="view-map" hidden/);assert.match(html,/data-map-pollutant="pm10"/);assert.match(html,/data-map-pollutant="pm25"/);assert.ok(version.files.includes('air-map.js'));assert.match(app,/if\(mapController.isActive\(\)\)mapController.refresh/);assert.match(js,/if\(!active\)return/);assert.match(js,/OpenStreetMap/);
 console.log('PASS: PM10/PM2.5 grades, freshness, safe popup, map URL, map view lazy loading and release assets');
+
+const original={version:8,layers:[{id:'background',type:'background',paint:{'background-color':'red'}},{id:'water',type:'fill','source-layer':'water'},{id:'building',type:'fill','source-layer':'building'},{id:'highway_minor',type:'line','source-layer':'transportation'},{id:'road_shield_us',type:'symbol','source-layer':'transportation_name'},{id:'boundary_3',type:'line','source-layer':'boundary'},{id:'label_city',type:'symbol','source-layer':'place'},{id:'label_village',type:'symbol','source-layer':'place',minzoom:9}]};
+const simple=simplifyBaseStyle(original);
+assert.equal(original.layers[0].paint['background-color'],'red');
+assert.equal(simple.layers[0].paint['background-color'],'#f4f5f2');
+assert.equal(simple.layers[1].paint['fill-color'],'#dce9ed');
+for(const i of [2,3,4])assert.equal(simple.layers[i].layout.visibility,'none');
+assert.equal(simple.layers[5].layout.visibility,undefined);
+assert.equal(simple.layers[6].layout['text-field'][0],'coalesce');
+assert.equal(simple.layers[7].minzoom,12);
+assert.deepEqual([6,8,9,11,12,16].map(markerMode),['dots','dots','values','values','names','names']);
+const allowed=visibleStationLabels([{id:0,x:100,y:100,width:70,height:16,distance:1},{id:1,x:150,y:100,width:70,height:16,distance:2},{id:2,x:260,y:100,width:70,height:16,distance:3}]);
+assert.deepEqual([...allowed],[0,2]);
+assert.match(js,/styles\/positron/);assert.match(js,/maplibreGL/);assert.match(js,/fallbackRaster/);assert.match(js,/map-station-name/);
+console.log('PASS: quiet vector styling, base map fallback, progressive labels and collision handling');
