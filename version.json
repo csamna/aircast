@@ -1,5 +1,5 @@
 {
-  "version": "0.1.121",
+  "version": "0.1.122",
   "files": [
     "index.html",
     "app.js",
@@ -7,6 +7,7 @@
     "pwa.js",
     "manifest.webmanifest",
     "icon-v111-192.png",
-    "icon-v111-512.png"
+    "icon-v111-512.png",
+    "air-cache.js"
   ]
 }

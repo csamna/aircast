@@ -17,8 +17,9 @@ const caches={
 };
 let windows=[{id:'a',url:base}];
 function publish(v,missing){
- network.set(base+'version.json',JSON.stringify({version:v,files:lists}));
- for(const f of lists){const u=base+'releases/v'+v+'/'+f;if(f===missing)network.delete(u);else network.set(u,f==='index.html'?'<html data-pwa-version="'+v+'">':v+' '+f);}
+ const files=v==='0.1.122'?[...lists,'air-cache.js']:lists;
+ network.set(base+'version.json',JSON.stringify({version:v,files}));
+ for(const f of files){const u=base+'releases/v'+v+'/'+f;if(f===missing)network.delete(u);else network.set(u,f==='index.html'?'<html data-pwa-version="'+v+'">':v+' '+f);}
  network.set(base+'index.html','network latest '+v);
 }
 function boot(){
@@ -50,5 +51,7 @@ function boot(){
  network.delete(base+'version.json');let s=await w.message('PWA_STATUS');assert.equal(s.offline,true);assert.match(await w.page(),/0\.1\.121/);
  assert.ok(maps.has('aircast:managed:release:0.1.120'),'Previous release must remain cached');
  assert.ok(maps.has('aircast-0.1.119'));assert.ok(maps.has('another-app'));assert.equal(await w.page(base+'app.js?v=0.1.121'),'0.1.121 app.js');
- console.log('PASS: migration activation after complete staging, failed first install, asset version pin, external API bypass, version mismatch, query URL handling, cache namespace isolation, initial install, automatic check, version pin after restart, failed download, multi-window safeguard, changed latest, explicit update, offline access, previous release retention');
+ publish('0.1.122','air-cache.js');reply=await w.message('PWA_UPDATE','0.1.122');assert.equal(reply.ok,false);assert.match(await w.page(),/0\.1\.121/);
+ publish('0.1.122');reply=await w.message('PWA_UPDATE','0.1.122');assert.equal(reply.ok,true);assert.equal(await w.page(base+'air-cache.js'),'0.1.122 air-cache.js');
+ console.log('PASS: new release module verified, migration activation after complete staging, failed first install, asset version pin, external API bypass, version mismatch, query URL handling, cache namespace isolation, initial install, automatic check, version pin after restart, failed download, multi-window safeguard, changed latest, explicit update, offline access, previous release retention');
 })().catch(e=>{console.error(e);process.exitCode=1;});

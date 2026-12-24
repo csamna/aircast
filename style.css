@@ -133,3 +133,7 @@ footer details>div{margin-top:6px}
 #pwa-update-status{margin:8px 0 0;line-height:1.5}
 .pwa-update-lock{position:fixed;inset:0;width:min(340px,88vw);height:auto;max-height:80dvh;padding:24px;margin:auto;text-align:center;font-weight:650;white-space:normal;overflow-wrap:anywhere}
 .pwa-update-lock::backdrop{background:#102b2ab0;backdrop-filter:blur(2px)}
+
+/* Current air quality freshness, independent from dashboard-wide status. */
+.air-freshness{margin:10px 0 0;font-size:12px;color:var(--muted);line-height:1.45}
+.air-freshness.attention{font-weight:650;color:var(--text)}

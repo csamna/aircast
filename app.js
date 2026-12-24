@@ -1,5 +1,6 @@
+import {airSourceKeys,restoreCurrentAir,updateCurrentAir,chooseCurrentAir} from './air-cache.js';
 const DEFAULT_PROXY='https://aircast-api.csam-na.workers.dev';
-const VERSION='0.1.121', $=id=>document.getElementById(id), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const VERSION='0.1.122', $=id=>document.getElementById(id), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const defaults=[{id:'seoul',name:'서울 서대문구',lat:37.5791,lon:126.9368,station:'서대문구',area:'1100000000'},{id:'busan',name:'부산',lat:35.1796,lon:129.0756,station:'',area:'2600000000'},{id:'jeju',name:'제주',lat:33.4996,lon:126.5312,station:'',area:'5000000000'}];
 const catalog={weather:'현재 날씨',air:'미세먼지',hourly:'시간별 날씨',airHourly:'시간별 미세먼지',combinedHourly:'시간별 종합 예보',airDaily:'일별 미세먼지',combinedDaily:'일별 종합 예보',pollen:'꽃가루',week:'주간 날씨',sun:'일출·일몰'};
 function read(key,fallback){try{return JSON.parse(localStorage.getItem('aircast:'+key))??fallback}catch{return fallback}}
@@ -89,9 +90,9 @@ function render(){
  const modelNow=prefs.weatherSource!=='official'&&!kNow&&n(w.temperature_2m)!==null;
  const currentTemp=kNow?n(obs.T1H):w.temperature_2m;
  const [icon,desc]=wx(kNow?(n(obs.PTY)>0?kcode(obs):kcode(aheadAll[0]?.[1])):w.weather_code);
- const air=data.official?.air, model=data.air?.current;
- const actual=prefs.airSource!=='model'&&air&&(n(air.pm25Value)!==null||n(air.pm10Value)!==null);
- const useAirModel=prefs.airSource!=='official'&&!actual&&model;
+ const choice=chooseCurrentAir(data.currentAir,prefs.airSource,Date.now(),busy);
+ const actual=choice?.kind==='official',useAirModel=choice?.kind==='model';
+ const air=actual?choice.record.value:null,model=useAirModel?choice.record.value:null;
  const officialMissing=source(!prefs.proxy?'공식 자료 · 중계 서버 설정 필요':'공식 자료 · 현재 데이터를 받지 못했습니다.');
  const kToday=kDays.find(([d])=>d===nowK.slice(0,10));
  const extremeNotes=ext?.date===nowK.slice(0,10)?[...new Set([ext.minTime,ext.maxTime].filter(t=>t&&t!==data.official?.forecastTime))]:[];
@@ -113,7 +114,8 @@ function render(){
  content.weather=card('현재 날씨',(kNow||modelNow)?'<div class="heroTop"><div><div class="temp">'+fmt(currentTemp)+'°</div><div class="desc">'+esc(desc)+(kNow?'':' · 체감 '+fmt(w.apparent_temperature)+'°')+'</div></div><div class="weatherIcon">'+icon+'</div></div><div class="facts">'+fact('최저 / 최고',fmt(currentMin)+'° / '+fmt(currentMax)+'°')+fact('습도',fmt(kNow?obs.REH:w.relative_humidity_2m)+'%')+fact('풍속',fmt(kNow?obs.WSD:w.wind_speed_10m,1)+' m/s')+'</div>'+weatherSourceInfo:empty('날씨 정보를 불러오지 못했어요.')+(prefs.weatherSource==='official'?officialMissing:''),kNow?'기상청':modelNow?'Open-Meteo':'미제공','hero');
  function part(label,val,isSmall){let [i,word,cl]=level(val,isSmall);return '<div class="airpart"><div class="metric">'+label+'</div><div class="number '+cl+'">'+pmText(val)+' <span class="unit">㎍/㎥</span></div><div class="level '+cl+'">'+word+'</div><div class="bar '+cl+'" style="--steps:'+airScale().labels.length+'">'+airScale().labels.map((_,j)=>'<i class="'+(j===i?'active':'')+'"></i>').join('')+'</div></div>'}
  const av=actual?air:useAirModel?model:null;
- content.air=card('대기질',av?'<div class="airgrid">'+part('미세먼지 PM10',actual?av.pm10Value:av.pm10,false)+part('초미세먼지 PM2.5',actual?av.pm25Value:av.pm2_5,true)+'</div>'+sourceInfo((actual?'관측 '+shortStamp(air.dataTime):'모델 추정 '+shortStamp(model.time))+' · '+scaleName(),actual?[['측정소',p.station],['관측 시각',fullStamp(air.dataTime)],['표시 기준',scaleName()]]:[['자료 유형','CAMS 약 45km 모델 추정 (실측 아님)'],['기준 시각',fullStamp(model.time)],['표시 기준',scaleName()],['공식 자료',prefs.airSource==='auto'?'에어코리아 미연동/미제공':null]]) : empty('대기질 데이터 없음')+(prefs.airSource==='official'?(!p.station?source('에어코리아 · 측정소를 설정하세요.'):officialMissing):''),actual?'에어코리아':useAirModel?'Open-Meteo':'미제공');
+ const airStatus=choice&&(choice.stale||choice.reason)?'<div class="air-freshness attention">'+esc(choice.status)+(choice.reason?' · 모델 대체':'')+'</div>':'';
+ content.air=card('대기질',av?'<div class="airgrid">'+part('미세먼지 PM10',actual?av.pm10Value:av.pm10,false)+part('초미세먼지 PM2.5',actual?av.pm25Value:av.pm2_5,true)+'</div>'+airStatus+sourceInfo((actual?'관측 '+shortStamp(air.dataTime):'모델 추정 '+shortStamp(model.time))+' · '+scaleName()+(!choice.stale&&!choice.reason?' · 최신':''),actual?[['측정소',p.station],['관측 시각',fullStamp(air.dataTime)],['자료 상태',choice.status],['표시 기준',scaleName()]]:[['자료 유형','CAMS 약 45km 모델 추정 (실측 아님)'],['기준 시각',fullStamp(model.time)],['자료 상태',choice.status],['표시 기준',scaleName()],['대체 사유',choice.reason]]) : empty('대기질 데이터 없음')+(prefs.airSource==='official'?(!p.station?source('에어코리아 · 측정소를 설정하세요.'):officialMissing):''),actual?'에어코리아':useAirModel?'Open-Meteo':'미제공');
  let start=hr.time?.findIndex(x=>x>=String(w.time||'').slice(0,13)+':00')??0;if(start<0)start=0;
  const ahead=aheadAll.slice(0,24);
  const useKHours=prefs.weatherSource!=='model'&&ahead.length>0;
@@ -246,11 +248,11 @@ function render(){
  };
  const last=data.savedAt?new Date(data.savedAt).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'}):'';
  $('status').textContent=busy?'갱신 중…':errors.length?(data.savedAt?'일부 실패 · 저장 자료 '+last:'연결 실패 · 다시 시도해 주세요'):last?'갱신 '+last:'데이터 없음';
- if(data.cached&&!busy)$('status').textContent='저장 자료 · '+(last||'갱신 시간 없음')+' · 최신 아님';
+ if(data.cached&&!busy)$('status').textContent=data.savedAt?'일부 자료 갱신 실패 · 카드별 자료 상태 확인':'연결 실패 · 다시 시도해 주세요';
  $('refresh').disabled=busy;
 }
 async function json(url,timeout=12000){const r=await fetch(url,{signal:AbortSignal.timeout(timeout)});if(!r.ok)throw Error('HTTP '+r.status);let x=await r.json();if(x.error)throw Error(x.reason||x.error);return x}
-async function refresh(){if(updateLocked)return;const p=selected(), id=++ticket, key='cache:'+p.id;busy=true;errors=[];data={...(read(key,{})||{}),cached:true};render();
+async function refresh(){if(updateLocked)return;const p=selected(), id=++ticket, key='cache:'+p.id;busy=true;errors=[];data={...(read(key,{})||{}),cached:true};const airKeys=airSourceKeys(p,prefs.proxy);data.currentAir=restoreCurrentAir(data,airKeys);render();
  const base=new URLSearchParams({latitude:p.lat,longitude:p.lon,timezone:'auto'});
  const weather='https://api.open-meteo.com/v1/forecast?'+base+'&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m&hourly=temperature_2m,weather_code,precipitation_probability&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset&wind_speed_unit=ms&forecast_days=7';
  const air='https://air-quality-api.open-meteo.com/v1/air-quality?'+base+'&current=pm10,pm2_5&hourly=pm10,pm2_5&forecast_days=5&domains=cams_global';
@@ -260,7 +262,11 @@ async function refresh(){if(updateLocked)return;const p=selected(), id=++ticket,
  if(wantAirForecast||(enabled('air')&&prefs.airSource!=='official'))tasks.push(['air',air]);else delete data.air;
  if(prefs.proxy&&(wantKWeather||wantKForecast||wantKAir||wantKPollen||wantOfficialAir)){const u=new URL(prefs.proxy);u.pathname=u.pathname.replace(/\/$/,'')+'/api';u.search=new URLSearchParams({lat:p.lat,lon:p.lon,station:wantKAir?p.station||'':'',area:wantKPollen?p.area||'':'',weather:wantKWeather?'1':'0',forecast:wantKForecast?'1':'0',airForecast:wantOfficialAir?'1':'0',airRegion:wantOfficialAir?airRegion:''});tasks.push(['official',u.href])}
  else delete data.official;
- await Promise.all(tasks.map(async ([k,u])=>{try{let v=await json(u,k==='official'?35000:12000);if(id!==ticket)return;data[k]=v;if(k==='official'&&v.errors?.length)errors.push('공공데이터');}catch(e){if(id===ticket)errors.push(k)}}));
+ await Promise.all(tasks.map(async ([k,u])=>{try{let v=await json(u,k==='official'?35000:12000);if(id!==ticket)return;data[k]=v;
+  if(k==='official'&&v.errors?.length)errors.push('공공데이터');
+  if(k==='official'&&wantKAir&&airKeys.official){const ok=updateCurrentAir(data.currentAir,'official',airKeys.official,v.air,32400);if(!ok&&!errors.includes('공공데이터'))errors.push('공공데이터');}
+  if(k==='air'){const ok=updateCurrentAir(data.currentAir,'model',airKeys.model,v.current,v.utc_offset_seconds);if(!ok)errors.push('air');}
+ }catch(e){if(id===ticket){errors.push(k);if(k==='official'&&wantKAir&&airKeys.official)updateCurrentAir(data.currentAir,'official',airKeys.official,null,32400);if(k==='air')updateCurrentAir(data.currentAir,'model',airKeys.model,null,0);}}}));
  if(id!==ticket)return;
  if(errors.length===0){data.savedAt=Date.now();data.cached=false}else {data.cached=true;if(!data.savedAt&&tasks.some(([k])=>!errors.includes(k)&&data[k]))data.savedAt=Date.now()}
  write(key,data);busy=false;render();
