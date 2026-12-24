@@ -1,5 +1,5 @@
 {
-  "version": "0.1.141",
+  "version": "0.1.142",
   "files": [
     "index.html",
     "app.js",
@@ -11,6 +11,7 @@
     "air-cache.js",
     "hourly-graphs.js",
     "sun-data.js",
-    "history.js"
+    "history.js",
+    "air-map.js"
   ]
 }

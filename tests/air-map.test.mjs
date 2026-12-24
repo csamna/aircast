@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {mapGrade,mapPopup,mapURL,validMapPayload} from '../air-map.js';
+const scale={pm10:[30,80,150],pm25:[15,35,75],labels:['좋음','보통','나쁨','매우 나쁨'],colors:['good','fair','bad','very']};
+const now=Date.now(),s={name:'<측정소>',region:'서울',network:'도시대기',lat:37.57,lon:126.94,pm10:45,pm25:40,ts:now-3600000,time:'2026-12-25 00:00',addr:'<script>'};
+assert.equal(mapGrade(s,'pm10',scale,now).label,'보통');
+assert.equal(mapGrade(s,'pm25',scale,now).label,'나쁨');
+assert.equal(mapGrade({...s,ts:now-4*3600000},'pm10',scale,now).color,'map-missing');
+assert.equal(mapGrade({...s,pm10:null},'pm10',scale,now).label,'미제공');
+assert.equal(mapGrade({...s,pm10:0},'pm10',scale,now).value,0);
+assert.match(mapPopup(s,scale,now),/&lt;측정소&gt;/);assert.doesNotMatch(mapPopup(s,scale,now),/<script>/);
+assert.equal(mapURL('https://proxy.example').href,'https://proxy.example/api?map=1');assert.throws(()=>mapURL('http://proxy.example'));
+assert.ok(validMapPayload({source:'AirKorea',fetchedAt:now,stations:[s]}));assert.ok(!validMapPayload({source:'Model',stations:[s]}));
+const html=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8'),app=fs.readFileSync(new URL('../app.js',import.meta.url),'utf8'),js=fs.readFileSync(new URL('../air-map.js',import.meta.url),'utf8'),version=JSON.parse(fs.readFileSync(new URL('../version.json',import.meta.url),'utf8'));
+assert.match(html,/id="map-panel" role="tabpanel" aria-labelledby="view-map" hidden/);assert.match(html,/data-map-pollutant="pm10"/);assert.match(html,/data-map-pollutant="pm25"/);assert.ok(version.files.includes('air-map.js'));assert.match(app,/if\(mapController.isActive\(\)\)mapController.refresh/);assert.match(js,/if\(!active\)return/);assert.match(js,/OpenStreetMap/);
+console.log('PASS: PM10/PM2.5 grades, freshness, safe popup, map URL, map view lazy loading and release assets');

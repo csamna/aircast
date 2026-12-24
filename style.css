@@ -280,3 +280,21 @@ footer details>div{margin-top:6px}
 /* Past cards share a neutral top accent; present/future calendar colors remain unchanged. */
 .hour.history-past,.aq-day.history-past{--date-border:#a8adb0}
 :root[data-theme=dark] .hour.history-past,:root[data-theme=dark] .aq-day.history-past{--date-border:#92989c}
+
+/* Views stay independent; only the selected view is laid out. */
+#dashboard-panel[hidden],#map-panel[hidden],#map-tile-status[hidden]{display:none!important}
+.app-tabs{display:flex;gap:4px;padding:4px;border:1px solid var(--line);background:var(--surface);border-radius:13px;margin:0 0 14px}
+.app-tabs button{flex:1;text-align:center;padding:8px 12px;border-radius:9px;font-weight:700;color:var(--muted)}
+.app-tabs button[aria-selected=true]{background:var(--accent);color:var(--surface)}
+#map-panel{min-width:0}.map-card{min-width:0}.map-card h2{display:flex;align-items:center;justify-content:space-between}
+.map-toolbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin:10px 0}
+.map-navigation{display:flex;gap:5px}.map-navigation button{font-size:12px;padding:6px 10px}
+#air-map{height:clamp(350px,62vh,760px);width:100%;isolation:isolate;position:relative;background:var(--bg);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+#map-legend{margin:8px 0 10px}#map-status,#map-tile-status{font-size:12px;margin:8px 0 4px}.map-source{font-size:11px;color:var(--muted)}
+.map-missing{background:#879296;color:#879296}
+.leaflet-container .map-station-icon{background:none;border:0;display:flex;align-items:center;justify-content:center}
+.map-station-dot{display:flex;align-items:center;justify-content:center;background:var(--marker-color);border:1.5px solid white;box-shadow:0 1px 3px #0005;width:13px;height:13px;border-radius:50%;color:white;font-size:11px;font-weight:750;font-variant-numeric:tabular-nums}
+.map-station-dot span{display:none}.map-show-values .map-station-dot{width:30px;height:25px;border-radius:13px}.map-show-values .map-station-dot span{display:block}
+.map-popup{display:grid;gap:5px;color:#18332e;font-size:13px}.map-popup strong{font-size:15px}.map-popup small{color:#60766e;font-size:11px}.map-popup>div{display:grid;grid-template-columns:45px 1fr auto;gap:5px;align-items:center}
+.map-popup .map-missing{background:none;color:#60766e}
+@media(max-width:480px){#air-map{height:clamp(320px,58vh,620px)}}

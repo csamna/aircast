@@ -3,6 +3,8 @@
 const ORIGIN='https://csamna.github.io';
 const UP='https://apis.data.go.kr';
 const AIR='/B552584/ArpltnInforInqireSvc/getMsrstnAcctoRltmMesureDnsty';
+const AIR_MAP='/B552584/ArpltnInforInqireSvc/getCtprvnRltmMesureDnsty';
+const AIR_STATIONS='/B552584/MsrstnInfoInqireSvc/getMsrstnList';
 const AIR_FORECAST='/B552584/ArpltnInforInqireSvc/getMinuDustFrcstDspth';
 const REGIONS=['서울','인천','경기북부','경기남부','영서','영동','대전','세종','충북','충남','광주','전북','전남','대구','경북','부산','울산','경남','제주'];
 const KMA='/1360000/VilageFcstInfoService_2.0/';
@@ -12,7 +14,7 @@ function kst(d=new Date()){const t=new Date(d.getTime()+9*3600000);return {date:
 function grid(lat,lon){const r=Math.PI/180, re=6371.00877/5, sl1=30*r,sl2=60*r,olat=38*r,olon=126*r;let sn=Math.log(Math.cos(sl1)/Math.cos(sl2))/Math.log(Math.tan(Math.PI*.25+sl2*.5)/Math.tan(Math.PI*.25+sl1*.5));let sf=Math.tan(Math.PI*.25+sl1*.5)**sn*Math.cos(sl1)/sn,ro=re*sf/Math.tan(Math.PI*.25+olat*.5)**sn,ra=re*sf/Math.tan(Math.PI*.25+lat*r*.5)**sn,th=lon*r-olon;if(th>Math.PI)th-=2*Math.PI;if(th< -Math.PI)th+=2*Math.PI;th*=sn;return {nx:Math.floor(ra*Math.sin(th)+43+.5),ny:Math.floor(ro-ra*Math.cos(th)+136+.5)}}
 function headers(){return {'Content-Type':'application/json; charset=utf-8','Access-Control-Allow-Origin':ORIGIN,'Access-Control-Allow-Methods':'GET, OPTIONS','Access-Control-Allow-Headers':'Content-Type','Vary':'Origin'}}
 function reply(x,status=200){return new Response(JSON.stringify(x),{status,headers:headers()})}
-async function upstream(path,params,key){const u=new URL(UP+path);u.search=new URLSearchParams({serviceKey:key,pageNo:1,numOfRows:1000,...params});const r=await fetch(u,{signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error('HTTP '+r.status);const raw=await r.text();let j;try{j=JSON.parse(raw)}catch{let code=raw.match(/<(?:returnReasonCode|resultCode)>\s*(\d{1,4})\s*<\//)?.[1];throw Error(code?'API '+code:'Non-JSON response')}const a=j.response;const code=String(a?.header?.resultCode??'');if(!a||!['00','0'].includes(code))throw Error(/^\d{1,4}$/.test(code)?'API '+code:'Invalid API response');let items=a.body?.items;return Array.isArray(items)?items:Array.isArray(items?.item)?items.item:items?.item?[items.item]:[]}
+async function upstream(path,params,key,paged=false){const u=new URL(UP+path);u.search=new URLSearchParams({serviceKey:key,pageNo:1,numOfRows:1000,...params});const r=await fetch(u,{signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error('HTTP '+r.status);const raw=await r.text();let j;try{j=JSON.parse(raw)}catch{let code=raw.match(/<(?:returnReasonCode|resultCode)>\s*(\d{1,4})\s*<\//)?.[1];throw Error(code?'API '+code:'Non-JSON response')}const a=j.response;const code=String(a?.header?.resultCode??'');if(!a||!['00','0'].includes(code))throw Error(/^\d{1,4}$/.test(code)?'API '+code:'Invalid API response');let items=a.body?.items;const rows=Array.isArray(items)?items:Array.isArray(items?.item)?items.item:items?.item?[items.item]:[];return paged?{rows,total:Number(a.body?.totalCount)}:rows}
 const safeError=e=>/^(HTTP \d{3}|API \d{1,4}|Non-JSON response|Invalid API response)$/.test(e?.message)?e.message:e?.name==='TimeoutError'||e?.name==='AbortError'?'Request timeout':'Request failed';
 const pad=n=>String(n).padStart(2,'0');
 const isoDate=d=>d.slice(0,4)+'-'+d.slice(4,6)+'-'+d.slice(6);
@@ -93,8 +95,69 @@ async function historical(req,u,env,ctx,station){
  if(asos&&days)get('daily','/1360000/AsosDalyInfoService/getWthrDataList',{dataType:'JSON',dataCd:'ASOS',dateCd:'DAY',stnIds:asos,startDt:kst(new Date(now-days*86400000)).date,endDt:kst(new Date(now-86400000)).date});
  await Promise.all(jobs);const response=reply(result);response.headers.set('Cache-Control','public, max-age='+ (Object.keys(result.diagnostics).length?300:1800));ctx.waitUntil(cache.put(key,response.clone()));return response;
 }
+// Nationwide map: one bulk measurement query and independently cached station metadata.
+const mapRegions=['서울','부산','대구','인천','광주','대전','울산','경기','강원','충북','충남','전북','전남','경북','경남','제주','세종'];
+const mapRegion=v=>{const text=String(v??'').trim();const aliases={'충청북도':'충북','충청남도':'충남','전라북도':'전북','전라남도':'전남','경상북도':'경북','경상남도':'경남'};return aliases[text.split(/\s/)[0]]||mapRegions.find(r=>text.startsWith(r))||''};
+const mapName=v=>String(v??'').trim();
+const mapNumber=v=>v===null||v===undefined||String(v).trim()===''?null:Number.isFinite(Number(v))?Number(v):null;
+const measured=(v,flag)=>{const n=mapNumber(v);return n!==null&&n>=0&&['','-','정상'].includes(mapName(flag))?n:null};
+async function mapPages(path,params,key){
+ const all=[];for(let pageNo=1;pageNo<=4;pageNo++){
+  const {rows,total}=await upstream(path,{returnType:'json',numOfRows:1000,pageNo,...params},key,true);
+  all.push(...rows);
+  if((Number.isFinite(total)&&all.length>=total)||(!Number.isFinite(total)&&rows.length<1000))return all;
+  if(!rows.length)break;
+ }
+ throw Error('Invalid API response');
+}
+function mapLocations(rows){
+ return rows.flatMap(r=>{
+  const lat=mapNumber(r.dmX),lon=mapNumber(r.dmY),name=mapName(r.stationName),region=mapRegion(r.addr),network=mapName(r.mangName);
+  return name&&region&&lat!==null&&lon!==null&&lat>=32&&lat<=39.5&&lon>=124&&lon<=132?[{name,region,network,lat,lon,addr:mapName(r.addr)}]:[];
+ });
+}
+function joinMapRows(locations,rows,now){
+ const points=new Map(),byName=new Map();
+ for(const r of locations){const a=byName.get(r.name)||[];a.push(r);byName.set(r.name,a)}
+ for(const row of rows){
+  const name=mapName(row.stationName),region=mapRegion(row.sidoName),network=mapName(row.mangName);
+  let matches=byName.get(name)||[];
+  if(region)matches=matches.filter(r=>r.region===region);
+  if(network)matches=matches.filter(r=>r.network===network);
+  // Never guess between identically named stations.
+  if(matches.length!==1)continue;
+  const loc=matches[0],time=mapName(row.dataTime);
+  if(!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/.test(time))continue;
+  const ts=Date.parse(time.replace(' ','T')+'+09:00');if(!Number.isFinite(ts)||ts>now)continue;
+  const pm10=measured(row.pm10Value,row.pm10Flag),pm25=measured(row.pm25Value,row.pm25Flag);
+  const id=[loc.region,loc.name,loc.network,loc.lat,loc.lon].join('|');
+  if(points.has(id)&&points.get(id).ts>=ts)continue;
+  points.set(id,{...loc,time,ts,pm10,pm25});
+ }
+ return [...points.values()];
+}
+async function airMap(req,u,env,ctx){
+ const cache=caches.default,cacheKey=new Request(u.origin+'/cache/air-map-v1'),locationKey=new Request(u.origin+'/cache/air-map-stations-v1');
+ const cached=await cache.match(cacheKey);if(cached)return cached;
+ if(env.API_LIMIT){const lim=await env.API_LIMIT.limit({key:req.headers.get('CF-Connecting-IP')||'unknown'});if(!lim.success)return reply({error:'Rate limit'},429)}
+ try{
+  let locations;const saved=await cache.match(locationKey);
+  if(saved)locations=await saved.json();
+  else{
+   try{locations=mapLocations(await mapPages(AIR_STATIONS,{},env.DATA_GO_KR_KEY));}
+   catch(e){return reply({error:'Station metadata unavailable',diagnostic:safeError(e)},502)}
+   if(!locations.length)return reply({error:'Station metadata unavailable'},502);
+   const response=reply(locations);response.headers.set('Cache-Control','public, max-age=86400');ctx.waitUntil(cache.put(locationKey,response));
+  }
+  const rows=await mapPages(AIR_MAP,{sidoName:'전국',ver:'1.3'},env.DATA_GO_KR_KEY),now=Date.now(),stations=joinMapRows(locations,rows,now);
+  if(!stations.length)return reply({error:'No matching station measurements'},502);
+  const response=reply({source:'AirKorea',workerVersion:'0.1.142',fetchedAt:now,stations,matched:stations.length,received:rows.length});
+  response.headers.set('Cache-Control','public, max-age=300');ctx.waitUntil(cache.put(cacheKey,response.clone()));return response;
+ }catch(e){return reply({error:'Air quality map unavailable',diagnostic:safeError(e)},502)}
+}
 export default {async fetch(req,env,ctx){const u=new URL(req.url);if(req.method==='OPTIONS')return new Response(null,{headers:headers()});if(req.method!=='GET'||u.pathname!=='/api')return reply({error:'Not found'},404);
  if(!env.DATA_GO_KR_KEY)return reply({error:'DATA_GO_KR_KEY not configured'},503);
+ if(u.searchParams.get('map')==='1')return airMap(req,u,env,ctx);
  const station=(u.searchParams.get('station')||'').trim(),area=u.searchParams.get('area')||'',lat=Number(u.searchParams.get('lat')),lon=Number(u.searchParams.get('lon'));
  if(!u.searchParams.has('lat')||!u.searchParams.has('lon')||!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180||station.length>40||(area&&!/^\d{10}$/.test(area)))return reply({error:'Invalid parameters'},400);
  if(u.searchParams.get('history')==='1')return historical(req,u,env,ctx,station);
