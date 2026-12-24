@@ -1,2 +1,21 @@
-# aircast
-개인 맞춤형 야외환경 정보 및 예보
+# AirCast · Ver 0.1.100
+
+개인 맞춤형 야외환경 정보 및 예보 PWA.
+- 기본: Open-Meteo 날씨·24시간/7일 예보·CAMS PM 추정·일출/일몰 (비상업용)
+- 공공데이터 중계 설정 후: 에어코리아 측정소 실측, 기상청 초단기실황·단기예보·꽃가루 위험지수
+- 지역 추가/검색/GPS, 카드 표시 및 순서, 테마, 설정 저장, 오프라인 앱 화면
+- 자료가 없는 경우 수치를 만들지 않음. 모델 추정과 관측을 구분.
+
+## GitHub Pages
+Settings → Pages → Deploy from a branch → main / (root). 앱: https://csamna.github.io/aircast/
+
+## 공공데이터 중계 서버 (Cloudflare Workers)
+1. Cloudflare 계정에서 Worker 생성. 로컬 Wrangler 사용 시 worker 폴더에서 `npx wrangler deploy`.
+2. `npx wrangler secret put DATA_GO_KR_KEY`에 공공데이터포털 **일반 인증키(Decoding)** 입력. 브라우저/공개 저장소에는 입력하지 않는다.
+3. Worker URL을 AirCast의 설정 → 공공데이터 연동 → 중계 서버 주소에 입력.
+4. 지역에 맞는 측정소 이름과 꽃가루 지역코드를 설정. 기본 서울 서대문구는 서대문구 측정소 및 서울 지점코드; GPS/새 위치는 측정소·지역코드를 수동 설정한다.
+5. 실제 응답과 발표시각·데이터 품질을 검증한다. 공개 서비스 전 API_LIMIT 바인딩 등 호출 제한, API 요금·쿼터·이용 조건을 확인한다. CORS만으로 인증되지 않은 호출을 막을 수 없다.
+
+Worker는 인증키를 저장하지 않는 정적 웹과 별도로 배포한다. API 키가 등록되기 전에는 실제 관측/꽃가루 호출 검증 불가. 꽃가루 비시즌에는 API 호출하지 않고 비시즌 표시. Open-Meteo는 현재 조건도 관측이 아닌 모델 값이다.
+
+자료 출처: https://www.data.go.kr/data/15073861/openapi.do / https://www.data.go.kr/data/15084084/openapi.do / https://www.data.go.kr/data/15085289/openapi.do / https://open-meteo.com/
