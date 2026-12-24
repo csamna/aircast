@@ -60,3 +60,18 @@ export function chooseCurrentAir(state,preference,now=Date.now(),busy=false){
  const status=!Number.isFinite(a)?'자료 시각 미확인':a>MAX_PREFERRED_AGE?'오래된 자료 · 현재값 아님':busy?'저장 자료 · 갱신 중':r.status==='failed'?'저장 자료 · 수신 실패':r.status!=='ok'?'저장 자료 · 최신 여부 미확인':a>FRESH_AGE?'자료 지연':'최신 자료';
  return {kind,record:r,reason,status,stale:status!=='최신 자료',age:a};
 }
+
+// The saved preference is the default; comparison only uses reasonably recent data.
+export function currentAirView(state,preference,temporary=null,now=Date.now(),busy=false){
+ const options=['official','model'].filter(kind=>valid(kind,state?.[kind]?.value)&&age(state[kind],now)<=MAX_PREFERRED_AGE);
+ const defaultChoice=chooseCurrentAir(state,preference,now,busy);
+ const canToggle=options.length===2;
+ if(canToggle&&options.includes(temporary))return {choice:chooseCurrentAir(state,temporary,now,busy),canToggle};
+ if(options.length&&!options.includes(defaultChoice?.kind)){
+  const choice=chooseCurrentAir(state,options[0],now,busy);
+  return {choice:{...choice,reason:'기본 자료원 최신 자료 미제공'},canToggle};
+ }
+ // With no recent sources, retain the labeled last-good snapshot, if available.
+ const choice=defaultChoice||chooseCurrentAir(state,'auto',now,busy);
+ return {choice,canToggle};
+}

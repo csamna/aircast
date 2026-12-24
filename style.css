@@ -183,3 +183,13 @@ footer details>div{margin-top:6px}
 .daily-inline-detail .day-detail-slot>.empty,.daily-inline-detail .day-detail-period-row>.empty{display:grid;place-items:center;text-align:center}
 .daily-inline-detail .day-detail-period-row{display:flex;flex-direction:column}
 .daily-inline-detail .day-detail-period-row>.empty{flex:1}
+
+/* Current air comparison: compact, on the same title line, no dropdown. */
+.current-air-card h2{gap:6px;flex-wrap:wrap}
+.air-heading{display:flex;align-items:center;gap:8px;white-space:nowrap;min-width:0}
+.air-scale-switch{display:inline-flex;align-items:center;gap:2px;padding:2px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.air-scale-switch button{font-size:11px;line-height:1.3;font-weight:650;color:var(--muted);padding:5px 6px;border-radius:5px;white-space:nowrap}
+.air-scale-switch button[aria-pressed=true]{background:var(--surface);color:var(--accent);box-shadow:0 0 0 1px var(--line)}
+.air-source-switch{color:var(--accent);min-height:28px;background:var(--bg)}
+.air-source-switch span{margin-left:2px}
+@media(max-width:360px){.air-heading{gap:5px}.air-scale-switch button{padding:5px 4px}.current-air-card h2{gap:4px}}
