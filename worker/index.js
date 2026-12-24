@@ -3,6 +3,8 @@
 const ORIGIN='https://csamna.github.io';
 const UP='https://apis.data.go.kr';
 const AIR='/B552584/ArpltnInforInqireSvc/getMsrstnAcctoRltmMesureDnsty';
+const AIR_FORECAST='/B552584/ArpltnInforInqireSvc/getMinuDustFrcstDspth';
+const REGIONS=['서울','인천','경기북부','경기남부','영서','영동','대전','세종','충북','충남','광주','전북','전남','대구','경북','부산','울산','경남','제주'];
 const KMA='/1360000/VilageFcstInfoService_2.0/';
 const POLLEN='/1360000/HealthWthrIdxServiceV3/';
 function kst(d=new Date()){const t=new Date(d.getTime()+9*3600000);return {date:t.toISOString().slice(0,10).replace(/-/g,''),h:t.getUTCHours(),m:t.getUTCMinutes(),month:t.getUTCMonth()+1}}
@@ -11,13 +13,24 @@ function headers(){return {'Content-Type':'application/json; charset=utf-8','Acc
 function reply(x,status=200){return new Response(JSON.stringify(x),{status,headers:headers()})}
 async function upstream(path,params,key){const u=new URL(UP+path);u.search=new URLSearchParams({serviceKey:key,pageNo:1,numOfRows:1000,...params});const r=await fetch(u,{signal:AbortSignal.timeout(10000)});if(!r.ok)throw Error('HTTP '+r.status);const raw=await r.text();let j;try{j=JSON.parse(raw)}catch{let code=raw.match(/<(?:returnReasonCode|resultCode)>\s*(\d{1,4})\s*<\//)?.[1];throw Error(code?'API '+code:'Non-JSON response')}const a=j.response;const code=String(a?.header?.resultCode??'');if(!a||!['00','0'].includes(code))throw Error(/^\d{1,4}$/.test(code)?'API '+code:'Invalid API response');let items=a.body?.items;return Array.isArray(items)?items:Array.isArray(items?.item)?items.item:items?.item?[items.item]:[]}
 const pad=n=>String(n).padStart(2,'0');
+const isoDate=d=>d.slice(0,4)+'-'+d.slice(4,6)+'-'+d.slice(6);
+const forecastHours=[2,5,8,11,14,17,20,23];
+const validTemp=x=>x!==null&&x!==undefined&&String(x).trim()!==''&&Number.isFinite(Number(x))&&Number(x)>-80&&Number(x)<70;
+const issueStamp=(d,h)=>isoDate(d)+' '+pad(h)+':00';
+async function kmaForecast(g,d,h,key){return upstream(KMA+'getVilageFcst',{...g,base_date:d,base_time:pad(h)+'00',dataType:'JSON',numOfRows:1000},key)}
+function collectExtremes(items,date,h,target){const out={};for(const row of items){if(row.fcstDate!==target||!['TMN','TMX'].includes(row.category)||!validTemp(row.fcstValue))continue;const k=row.category==='TMN'?'min':'max';out[k]=Number(row.fcstValue);out[k+'Time']=issueStamp(date,h)}return out}
+function gradeMap(s){const out={};for(const pair of String(s||'').split(/[,，]/)){const m=pair.match(/^\s*([^:：]+)\s*[:：]\s*(좋음|보통|나쁨|매우\s*나쁨)\s*$/);if(m)out[m[1].trim()]=m[2].replace(/\s/g,'')}return out}
+function airForecastRows(items,region,today){const days={};for(const row of items){const date=String(row.informData||'').slice(0,10),code=row.informCode,raw=String(row.dataTime||''),m=raw.match(/^(\d{4}-\d{2}-\d{2})\s+(\d{1,2})/);if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date<today||!['PM10','PM25'].includes(code)||!m||Number(m[2])>23)continue;const grades=gradeMap(row.informGrade),alias=region==='영서'?'강원영서':region==='영동'?'강원영동':region,grade=grades[region]||grades[alias];if(!grade)continue;const issued=m[1]+' '+pad(Number(m[2]))+':00',day=days[date]??={};if(!day[code]||issued>day[code].issued)day[code]={grade,issued}}
+return days}
 export default {async fetch(req,env,ctx){const u=new URL(req.url);if(req.method==='OPTIONS')return new Response(null,{headers:headers()});if(req.method!=='GET'||u.pathname!=='/api')return reply({error:'Not found'},404);
  if(!env.DATA_GO_KR_KEY)return reply({error:'DATA_GO_KR_KEY not configured'},503);
  const station=(u.searchParams.get('station')||'').trim(),area=u.searchParams.get('area')||'',lat=Number(u.searchParams.get('lat')),lon=Number(u.searchParams.get('lon'));
  if(!u.searchParams.has('lat')||!u.searchParams.has('lon')||!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180||station.length>40||(area&&!/^\d{10}$/.test(area)))return reply({error:'Invalid parameters'},400);
- const wantWeather=u.searchParams.get('weather')!=='0',wantForecast=u.searchParams.get('forecast')!=='0';
+ const wantWeather=u.searchParams.get('weather')!=='0',wantForecast=u.searchParams.get('forecast')!=='0',region=u.searchParams.get('airRegion')||'';
+ if(region&&!REGIONS.includes(region))return reply({error:'Invalid forecast region'},400);
+ const wantAirForecast=u.searchParams.get('airForecast')==='1'&&!!region;
  const korea=lat>=32&&lat<=39.5&&lon>=124&&lon<=132, g=korea?grid(lat,lon):null;
- const cacheURL=new URL(u.origin+'/cache');cacheURL.search=new URLSearchParams({station,area,nx:g?.nx??'',ny:g?.ny??'',weather:wantWeather?'1':'0',forecast:wantForecast?'1':'0'});
+ const cacheURL=new URL(u.origin+'/cache');cacheURL.search=new URLSearchParams({station,area,nx:g?.nx??'',ny:g?.ny??'',weather:wantWeather?'1':'0',forecast:wantForecast?'1':'0',airForecast:wantAirForecast?'1':'0',region:wantAirForecast?region:'',v:'112'});
  const cacheKey=new Request(cacheURL.href), cache=caches.default, cached=await cache.match(cacheKey);if(cached)return cached;
  // Optional Cloudflare Rate Limiting binding API_LIMIT (configure before public rollout).
  if(env.API_LIMIT){const lim=await env.API_LIMIT.limit({key:req.headers.get('CF-Connecting-IP')||'unknown'});if(!lim.success)return reply({error:'Rate limit'},429)}
@@ -25,8 +38,26 @@ export default {async fetch(req,env,ctx){const u=new URL(req.url);if(req.method=
  if(station)jobs.push((async()=>{try{const a=await upstream(AIR,{stationName:station,dataTerm:'DAILY',returnType:'json',numOfRows:24,ver:'1.3'},env.DATA_GO_KR_KEY);result.air=a[0]||null;if(!result.air){result.errors.push('air');result.diagnostics.air='No matching measurements'}}catch(e){result.errors.push('air');result.diagnostics.air=/^(HTTP \d{3}|API \d{1,4}|Non-JSON response|Invalid API response)$/.test(e?.message)?e.message:'Request failed'}})());
  if(korea&&g.nx>=1&&g.nx<=149&&g.ny>=1&&g.ny<=253){
  if(wantWeather)jobs.push((async()=>{try{const t=kst(new Date(Date.now()-45*60000)),a=await upstream(KMA+'getUltraSrtNcst',{...g,base_date:t.date,base_time:pad(t.h)+'00',dataType:'JSON',numOfRows:100},env.DATA_GO_KR_KEY);result.weather=Object.fromEntries(a.map(i=>[i.category,i.obsrValue]));result.weatherTime=t.date.slice(0,4)+'-'+t.date.slice(4,6)+'-'+t.date.slice(6)+' '+pad(t.h)+':00';if(!a.length)result.errors.push('weather')}catch{result.errors.push('weather')}})());
- if(wantForecast)jobs.push((async()=>{try{const t=kst(new Date(Date.now()-20*60000)),base=[2,5,8,11,14,17,20,23].filter(h=>h<=t.h).pop(),tt=base===undefined?kst(new Date(Date.now()-24*3600000)):t;const a=await upstream(KMA+'getVilageFcst',{...g,base_date:tt.date,base_time:pad(base??23)+'00',dataType:'JSON',numOfRows:1000},env.DATA_GO_KR_KEY);const forecast={};for(const i of a){const d=i.fcstDate,t=i.fcstTime;if(!d||!t)continue;const time=d.slice(0,4)+'-'+d.slice(4,6)+'-'+d.slice(6)+'T'+t.slice(0,2)+':'+t.slice(2);(forecast[time]??={})[i.category]=i.fcstValue}result.forecast=forecast;result.forecastTime=tt.date.slice(0,4)+'-'+tt.date.slice(4,6)+'-'+tt.date.slice(6)+' '+pad(base??23)+':00';if(!a.length)result.errors.push('forecast')}catch{result.errors.push('forecast')}})());
+ if(wantForecast)jobs.push((async()=>{try{
+ const now=new Date(),today=kst(now).date,t=kst(new Date(now.getTime()-20*60000)),base=forecastHours.filter(h=>h<=t.h).pop(),tt=base===undefined?kst(new Date(now.getTime()-20*60000-24*3600000)):t,h=base??23;
+ // Latest forecast and early-morning issue are fetched in parallel. Earlier issue fills only missing extremes.
+ const early=tt.date===today&&h>5?5:null;
+ const [latest,earlier]=await Promise.allSettled([kmaForecast(g,tt.date,h,env.DATA_GO_KR_KEY),early===null?Promise.resolve([]):kmaForecast(g,today,early,env.DATA_GO_KR_KEY)]);
+ if(latest.status!=='fulfilled'||!latest.value.length)throw Error('forecast');
+ const a=latest.value,forecast={};for(const i of a){const d=i.fcstDate,t=i.fcstTime;if(!d||!t)continue;const time=isoDate(d)+'T'+t.slice(0,2)+':'+t.slice(2);(forecast[time]??={})[i.category]=i.fcstValue}
+ result.forecast=forecast;result.forecastTime=issueStamp(tt.date,h);
+ const old=earlier.status==='fulfilled'&&early!==null?collectExtremes(earlier.value,today,early,today):{};
+ const fresh=collectExtremes(a,tt.date,h,today);let ext={...old,...fresh};
+ // If the 05 issue was incomplete, try the 02 issue once (unless not yet issued).
+ if((ext.min===undefined||ext.max===undefined)&&tt.date===today&&h>2){try{const backup=await kmaForecast(g,today,2,env.DATA_GO_KR_KEY);ext={...collectExtremes(backup,today,2,today),...ext}}catch{}}
+ result.todayExtremes={date:isoDate(today),...ext};
+ }catch{result.errors.push('forecast')}})());
  }
+ if(wantAirForecast)jobs.push((async()=>{try{const now=Date.now(),today=isoDate(kst(new Date(now)).date),yesterday=isoDate(kst(new Date(now-86400000)).date);
+ const responses=await Promise.allSettled([today,yesterday].map(searchDate=>upstream(AIR_FORECAST,{searchDate,returnType:'json',numOfRows:100},env.DATA_GO_KR_KEY)));
+ const rows=responses.flatMap(r=>r.status==='fulfilled'?r.value:[]),days=airForecastRows(rows,region,today);
+ result.airForecast={region,days};if(!Object.keys(days).length){result.errors.push('airForecast');result.diagnostics.airForecast='공식 지역 예보 미제공 또는 연결 실패'}
+ }catch{result.errors.push('airForecast')}})());
  if(area){const t=kst(new Date(Date.now()-30*60000)),h=t.h>=18?18:t.h>=6?6:18,tt=t.h<6?kst(new Date(Date.now()-24*3600000)):t;for(const [id,op] of [['oak','getOakPollenRiskIdx'],['pine','getPinePollenRiskIdx'],['weeds','getWeedsPollenRiskIdx']]){if(id==='weeds'?(t.month<8||t.month>10):(t.month<3||t.month>6))continue;jobs.push((async()=>{try{const a=await upstream(POLLEN+op,{areaNo:area,time:tt.date+pad(h),dataType:'JSON',numOfRows:10},env.DATA_GO_KR_KEY);result.pollen[id]=a[0]||null;if(!a.length)result.errors.push(id)}catch{result.errors.push(id)}})())}}
  await Promise.all(jobs);const response=reply(result);response.headers.set('Cache-Control','public, max-age='+ (result.errors.length?60:600));ctx.waitUntil(cache.put(cacheKey,response.clone()));return response
 }};
