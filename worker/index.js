@@ -6,6 +6,7 @@ const AIR='/B552584/ArpltnInforInqireSvc/getMsrstnAcctoRltmMesureDnsty';
 const AIR_FORECAST='/B552584/ArpltnInforInqireSvc/getMinuDustFrcstDspth';
 const REGIONS=['서울','인천','경기북부','경기남부','영서','영동','대전','세종','충북','충남','광주','전북','전남','대구','경북','부산','울산','경남','제주'];
 const KMA='/1360000/VilageFcstInfoService_2.0/';
+const SUN='/B090041/openapi/service/RiseSetInfoService/getLCRiseSetInfo';
 const POLLEN='/1360000/HealthWthrIdxServiceV3/';
 function kst(d=new Date()){const t=new Date(d.getTime()+9*3600000);return {date:t.toISOString().slice(0,10).replace(/-/g,''),h:t.getUTCHours(),m:t.getUTCMinutes(),month:t.getUTCMonth()+1}}
 function grid(lat,lon){const r=Math.PI/180, re=6371.00877/5, sl1=30*r,sl2=60*r,olat=38*r,olon=126*r;let sn=Math.log(Math.cos(sl1)/Math.cos(sl2))/Math.log(Math.tan(Math.PI*.25+sl2*.5)/Math.tan(Math.PI*.25+sl1*.5));let sf=Math.tan(Math.PI*.25+sl1*.5)**sn*Math.cos(sl1)/sn,ro=re*sf/Math.tan(Math.PI*.25+olat*.5)**sn,ra=re*sf/Math.tan(Math.PI*.25+lat*r*.5)**sn,th=lon*r-olon;if(th>Math.PI)th-=2*Math.PI;if(th< -Math.PI)th+=2*Math.PI;th*=sn;return {nx:Math.floor(ra*Math.sin(th)+43+.5),ny:Math.floor(ro-ra*Math.cos(th)+136+.5)}}
@@ -38,6 +39,45 @@ function collectExtremes(items,date,h,target){const out={};for(const row of item
 function gradeMap(s){const out={};for(const pair of String(s||'').split(/[,，]/)){const m=pair.match(/^\s*([^:：]+)\s*[:：]\s*(좋음|보통|나쁨|매우\s*나쁨)\s*$/);if(m)out[m[1].trim()]=m[2].replace(/\s/g,'')}return out}
 function airForecastRows(items,region,today){const days={};for(const row of items){const date=String(row.informData||'').slice(0,10),code=row.informCode,raw=String(row.dataTime||''),m=raw.match(/^(\d{4}-\d{2}-\d{2})\s+(\d{1,2})/);if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||date<today||!['PM10','PM25'].includes(code)||!m||Number(m[2])>23)continue;const grades=gradeMap(row.informGrade),alias=region==='영서'?'강원영서':region==='영동'?'강원영동':region,grade=grades[region]||grades[alias];if(!grade)continue;const issued=m[1]+' '+pad(Number(m[2]))+':00',day=days[date]??={};if(!day[code]||issued>day[code].issued)day[code]={grade,issued}}
 return days}
+// KASI returns XML by default; JSON is also supported. Extract only known fields.
+const sunCoord=v=>Number(v).toFixed(4);
+function sunTime(v){
+ let text=String(v??'').trim();
+ if(typeof v==='number'&&Number.isInteger(v)&&v>=0){if(text.length===3)text=text.padStart(4,'0');else if(text.length===5)text=text.padStart(6,'0')}
+ if(!/^\d{4}(?:\d{2})?$/.test(text)||Number(text.slice(0,2))>23||Number(text.slice(2,4))>59||(text.length===6&&Number(text.slice(4))>59))return null;
+ return text.slice(0,2)+':'+text.slice(2,4);
+}
+function parseSun(raw,locdate){
+ let code,item;
+ if(raw.trim().startsWith('{')){
+  let obj;try{obj=JSON.parse(raw)}catch{throw Error('Invalid API response')}
+  code=String(obj?.response?.header?.resultCode??'');
+  const rows=obj?.response?.body?.items?.item;item=Array.isArray(rows)?rows.find(row=>String(row?.locdate)===locdate):rows;
+ }else{
+  const tag=(text,name)=>text.match(new RegExp('<'+name+'(?:\\s[^>]*)?>\\s*([^<]*?)\\s*</'+name+'>','i'))?.[1]?.trim()??'';
+  code=tag(raw,'resultCode')||tag(raw,'returnReasonCode');
+  const rows=[...raw.matchAll(/<item(?:\s[^>]*)?>([\s\S]*?)<\/item>/gi)].map(m=>m[1]);
+  const row=rows.find(r=>tag(r,'locdate')===locdate);
+  if(row)item=Object.fromEntries(['locdate','sunrise','sunset','location'].map(name=>[name,tag(row,name)]));
+ }
+ if(!['00','0'].includes(code))throw Error(/^\d{1,4}$/.test(code)?'API '+code:'Invalid API response');
+ const sunrise=sunTime(item?.sunrise),sunset=sunTime(item?.sunset);
+ if(String(item?.locdate)!==locdate||!sunrise||!sunset)throw Error('Invalid API response');
+ const location=String(item?.location??'').replace(/[^\p{L}\p{N}\s().·-]/gu,'').trim().slice(0,40);
+ return {date:isoDate(locdate),sunrise,sunset,location};
+}
+async function fetchSun(origin,lat,lon,locdate,key,cache,ctx){
+ const latKey=sunCoord(lat),lonKey=sunCoord(lon),cacheURL=new URL(origin+'/cache/sun');
+ cacheURL.search=new URLSearchParams({date:locdate,lat:latKey,lon:lonKey,v:'1'});
+ const cacheKey=new Request(cacheURL.href),cached=await cache.match(cacheKey);
+ if(cached)return cached.json();
+ const url=new URL(UP+SUN);url.search=new URLSearchParams({serviceKey:key,locdate,longitude:lonKey,latitude:latKey,dnYn:'Y'});
+ const response=await fetch(url,{signal:AbortSignal.timeout(10000)});if(!response.ok)throw Error('HTTP '+response.status);
+ const result={...parseSun(await response.text(),locdate),lat:latKey,lon:lonKey};
+ // Date + coordinate key: astronomy does not need polling on every weather refresh.
+ const saved=reply(result);saved.headers.set('Cache-Control','public, max-age=86400');
+ ctx.waitUntil(cache.put(cacheKey,saved));return result;
+}
 export default {async fetch(req,env,ctx){const u=new URL(req.url);if(req.method==='OPTIONS')return new Response(null,{headers:headers()});if(req.method!=='GET'||u.pathname!=='/api')return reply({error:'Not found'},404);
  if(!env.DATA_GO_KR_KEY)return reply({error:'DATA_GO_KR_KEY not configured'},503);
  const station=(u.searchParams.get('station')||'').trim(),area=u.searchParams.get('area')||'',lat=Number(u.searchParams.get('lat')),lon=Number(u.searchParams.get('lon'));
@@ -46,12 +86,12 @@ export default {async fetch(req,env,ctx){const u=new URL(req.url);if(req.method=
  if(region&&!REGIONS.includes(region))return reply({error:'Invalid forecast region'},400);
  const wantAirForecast=u.searchParams.get('airForecast')==='1'&&!!region;
  const korea=lat>=32&&lat<=39.5&&lon>=124&&lon<=132, g=korea?grid(lat,lon):null;
- const requestNow=Date.now(), observationHour=kst(new Date(requestNow));
- const cacheURL=new URL(u.origin+'/cache');cacheURL.search=new URLSearchParams({station,area,nx:g?.nx??'',ny:g?.ny??'',weather:wantWeather?'1':'0',forecast:wantForecast?'1':'0',airForecast:wantAirForecast?'1':'0',region:wantAirForecast?region:'',weatherHour:wantWeather&&g?observationHour.date+pad(observationHour.h):'',v:'130'});
+ const requestNow=Date.now(), observationHour=kst(new Date(requestNow)),wantSun=korea&&u.searchParams.get('sun')==='1';
+ const cacheURL=new URL(u.origin+'/cache');cacheURL.search=new URLSearchParams({station,area,nx:g?.nx??'',ny:g?.ny??'',weather:wantWeather?'1':'0',forecast:wantForecast?'1':'0',airForecast:wantAirForecast?'1':'0',region:wantAirForecast?region:'',weatherHour:wantWeather&&g?observationHour.date+pad(observationHour.h):'',sunDate:wantSun?observationHour.date:'',sunLat:wantSun?sunCoord(lat):'',sunLon:wantSun?sunCoord(lon):'',v:'132'});
  const cacheKey=new Request(cacheURL.href), cache=caches.default, cached=await cache.match(cacheKey);if(cached)return cached;
  // Optional Cloudflare Rate Limiting binding API_LIMIT (configure before public rollout).
  if(env.API_LIMIT){const lim=await env.API_LIMIT.limit({key:req.headers.get('CF-Connecting-IP')||'unknown'});if(!lim.success)return reply({error:'Rate limit'},429)}
- let result={workerVersion:'0.1.130',errors:[],pollen:{},diagnostics:{}}, jobs=[];
+ let result={workerVersion:'0.1.132',errors:[],pollen:{},diagnostics:{}}, jobs=[];
  if(station)jobs.push((async()=>{try{const a=await upstream(AIR,{stationName:station,dataTerm:'DAILY',returnType:'json',numOfRows:24,ver:'1.3'},env.DATA_GO_KR_KEY);result.air=a[0]||null;if(!result.air){result.errors.push('air');result.diagnostics.air='No matching measurements'}}catch(e){result.errors.push('air');result.diagnostics.air=/^(HTTP \d{3}|API \d{1,4}|Non-JSON response|Invalid API response)$/.test(e?.message)?e.message:'Request failed'}})());
  if(korea&&g.nx>=1&&g.nx<=149&&g.ny>=1&&g.ny<=253){
  if(wantWeather)jobs.push((async()=>{
@@ -84,6 +124,7 @@ export default {async fetch(req,env,ctx){const u=new URL(req.url);if(req.method=
  }else{result.errors.push('forecast');result.diagnostics.forecast=initial[0].error||'No forecast';}
  }catch(e){result.errors.push('forecast');result.diagnostics.forecast=safeError(e)}})());
  }
+ if(wantSun)jobs.push((async()=>{try{result.sun=await fetchSun(u.origin,lat,lon,observationHour.date,env.DATA_GO_KR_KEY,cache,ctx)}catch(e){result.diagnostics.sun=safeError(e)}})());
  if(wantAirForecast)jobs.push((async()=>{try{const now=Date.now(),today=isoDate(kst(new Date(now)).date),yesterday=isoDate(kst(new Date(now-86400000)).date);
  const responses=await Promise.allSettled([today,yesterday].map(searchDate=>upstream(AIR_FORECAST,{searchDate,returnType:'json',numOfRows:100},env.DATA_GO_KR_KEY)));
  const rows=responses.flatMap(r=>r.status==='fulfilled'?r.value:[]),days=airForecastRows(rows,region,today);
@@ -93,7 +134,8 @@ export default {async fetch(req,env,ctx){const u=new URL(req.url);if(req.method=
  await Promise.all(jobs);const response=reply(result);
  // A previous-hour fallback gets a short retry window. Never cache across the next observation hour.
  const fallback=wantWeather&&g&&result.weatherTime&&result.weatherTime!==issueStamp(observationHour.date,observationHour.h);
- const ttl=result.errors.length?60:fallback?120:600;
+ const ttl=result.errors.length?60:fallback||wantSun&&!result.sun?120:600;
  const remaining=Math.max(0,Math.floor(((Math.floor(requestNow/3600000)+1)*3600000-Date.now())/1000));
- response.headers.set('Cache-Control','public, max-age='+(wantWeather&&g?Math.min(ttl,remaining):ttl));ctx.waitUntil(cache.put(cacheKey,response.clone()));return response
+ const remainingSun=Math.max(0,Math.floor(((Math.floor((requestNow+9*3600000)/86400000)+1)*86400000-9*3600000-Date.now())/1000));
+ response.headers.set('Cache-Control','public, max-age='+Math.min(ttl,wantWeather&&g?remaining:ttl,wantSun?remainingSun:ttl));ctx.waitUntil(cache.put(cacheKey,response.clone()));return response
 }};
