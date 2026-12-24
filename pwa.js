@@ -35,29 +35,49 @@
     }catch(e){latest.textContent='확인 불가';say(e.message);}
     finally{busy=false;buttons();}
   }
+  // Use an app-sized dialog rather than the browser's full-width confirmation prompt.
+  function confirmUpdate(next){
+    return new Promise((resolve,reject)=>{
+      const dialog=document.createElement('dialog');
+      dialog.className='pwa-update-confirm';
+      dialog.setAttribute('aria-label','앱 업데이트 확인');
+      const title=document.createElement('p');title.textContent='Ver '+next+'로 업데이트할까요?';
+      const detail=document.createElement('p');detail.className='muted';detail.textContent='지역과 설정은 유지됩니다. 앱이 다시 실행됩니다.';
+      const form=document.createElement('form');form.method='dialog';form.className='confirm-actions';
+      const cancel=document.createElement('button');cancel.className='subtle';cancel.value='cancel';cancel.textContent='취소';cancel.autofocus=true;
+      const ok=document.createElement('button');ok.className='primary';ok.value='apply';ok.textContent='업데이트';
+      form.append(cancel,ok);dialog.append(title,detail,form);
+      dialog.addEventListener('close',()=>{const accepted=dialog.returnValue==='apply';dialog.remove();resolve(accepted);},{once:true});
+      document.body.appendChild(dialog);
+      try{dialog.showModal();}catch(e){dialog.remove();reject(e);}
+    });
+  }
   async function doUpdate(){
     if(busy||!available||!target)return;
     const hooks=window.PWAUpdateHooks||{};
     try{if(hooks.canUpdate){const result=hooks.canUpdate();if(result!==true){say(typeof result==='string'?result:'현재 상태에서는 업데이트할 수 없습니다.');return;}}}
     catch(e){say('앱 상태를 확인할 수 없어 업데이트를 중단했습니다.');return;}
-    if(!window.confirm('Ver '+target+'로 업데이트하고 앱을 다시 실행할까요? 기존 지역과 설정은 유지됩니다.'))return;
-    busy=true;buttons();say('새 버전을 다운로드 중입니다. 앱을 닫지 마세요.');
+    const next=target;
+    busy=true;buttons();
+    try{if(!await confirmUpdate(next)){busy=false;buttons();return;}}
+    catch(e){busy=false;buttons();say('업데이트 확인 창을 열지 못했습니다. 다시 시도해 주세요.');return;}
+    say('새 버전을 다운로드 중입니다. 앱을 닫지 마세요.');
     const lock=document.createElement('dialog');
     lock.className='pwa-update-lock';
-    lock.setAttribute('role','status');
-    lock.setAttribute('aria-live','polite');
+    lock.setAttribute('aria-label','앱 업데이트 진행');
+    const message=document.createElement('div');message.setAttribute('role','status');message.setAttribute('aria-live','polite');
     lock.addEventListener('cancel',e=>e.preventDefault());
-    lock.textContent='업데이트 중입니다. 잠시 기다려 주세요…';
+    message.textContent='업데이트 중입니다. 잠시 기다려 주세요…';lock.appendChild(message);
     document.body.appendChild(lock);
-    lock.showModal();
     let reloading=false;
     try{
+      lock.showModal();
       if(hooks.beforeUpdate)await hooks.beforeUpdate();
-      const r=await call('PWA_UPDATE',{expected:target},180000);
-      if(r.changed){reloading=true;lock.textContent='업데이트 완료. 앱을 다시 실행합니다.';window.location.reload();return;}
+      const r=await call('PWA_UPDATE',{expected:next},180000);
+      if(r.changed){reloading=true;message.textContent='업데이트 완료. 앱을 다시 실행합니다.';window.location.reload();return;}
       say('이미 최신 버전을 사용 중입니다.');
     }catch(e){say(e.message+' 업데이트 상태를 다시 확인해 주세요.');}
-    finally{if(!reloading){try{hooks.afterUpdate?.();}finally{lock.close();lock.remove();busy=false;buttons();}}}
+    finally{if(!reloading){try{hooks.afterUpdate?.();}finally{if(lock.open)lock.close();lock.remove();busy=false;buttons();}}}
   }
   check.addEventListener('click',refresh);apply.addEventListener('click',doUpdate);buttons();
   if(!('serviceWorker' in navigator)||!window.isSecureContext){say('이 환경에서는 앱 버전 관리를 사용할 수 없습니다.');check.disabled=true;return;}

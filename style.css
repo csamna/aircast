@@ -131,7 +131,13 @@ footer details>div{margin-top:6px}
 .pwa-update-buttons{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:9px}
 .pwa-update-buttons button{min-height:42px;white-space:normal;font-size:13px;padding:9px}
 #pwa-update-status{margin:8px 0 0;line-height:1.5}
-.pwa-update-lock{position:fixed;inset:0;width:min(340px,88vw);height:auto;max-height:80dvh;padding:24px;margin:auto;text-align:center;font-weight:650;white-space:normal;overflow-wrap:anywhere}
+.pwa-update-lock,.pwa-update-confirm{position:fixed;inset:0;margin:auto;width:fit-content;max-width:min(340px,88vw);min-width:0;height:fit-content;min-height:0;max-height:80dvh;padding:18px 20px;text-align:center;white-space:normal;overflow:auto;overflow-wrap:anywhere}
+.pwa-update-lock{font-weight:650}
+.pwa-update-confirm p{margin:0;font-weight:650}
+.pwa-update-confirm .muted{margin-top:6px;line-height:1.5;font-weight:400}
+.pwa-update-confirm .confirm-actions{display:flex;justify-content:center;gap:8px;margin-top:14px}
+.pwa-update-confirm .confirm-actions button{min-height:40px;flex:1;width:auto;min-width:0;margin-top:0;padding:8px 12px;white-space:normal}
+.pwa-update-confirm::backdrop{background:#102b2a75;backdrop-filter:blur(2px)}
 .pwa-update-lock::backdrop{background:#102b2ab0;backdrop-filter:blur(2px)}
 
 /* Current air quality freshness, independent from dashboard-wide status. */
