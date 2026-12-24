@@ -193,3 +193,16 @@ footer details>div{margin-top:6px}
 .air-source-switch{color:var(--accent);min-height:28px;background:var(--bg)}
 .air-source-switch span{margin-left:2px}
 @media(max-width:360px){.air-heading{gap:5px}.air-scale-switch button{padding:5px 4px}.current-air-card h2{gap:4px}}
+
+/* Settings explanations: structured, compact and readable at any screen width. */
+#settings .settings-guide{margin:10px 0 16px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--bg);font-size:12px;line-height:1.55}
+#settings .settings-guide-title{display:flex;align-items:baseline;justify-content:space-between;gap:6px;color:var(--ink);font-weight:750;margin-bottom:6px}
+#settings .settings-guide-title small{font-size:11px;color:var(--muted);font-weight:500}
+#settings .settings-guide-list{margin:0}
+#settings .settings-guide-list>div{display:grid;grid-template-columns:minmax(92px,116px) minmax(0,1fr);gap:5px 10px;padding:6px 0;align-items:start}
+#settings .settings-guide-list>div+div{border-top:1px solid var(--line)}
+#settings .settings-guide-list dt{font-weight:650;color:var(--ink);word-break:keep-all}
+#settings .settings-guide-list dd{margin:0;color:var(--muted);overflow-wrap:break-word}
+#settings .settings-pm-label{display:inline-block;min-width:39px;color:var(--ink);font-size:11px;font-weight:600}
+#settings .settings-guide-note{margin:6px 0 0;color:var(--muted);font-size:11px}
+@media(max-width:420px){#settings .settings-guide-list>div{grid-template-columns:1fr;gap:2px;padding:7px 0}}

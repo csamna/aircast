@@ -1,0 +1,12 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
+const root=path.join(__dirname,'..'),html=fs.readFileSync(path.join(root,'index.html'),'utf8'),css=fs.readFileSync(path.join(root,'style.css'),'utf8');
+const a=html.indexOf('aria-label="미세먼지 등급 기준"'),b=html.indexOf('aria-label="자료원별 표시 방식"');
+assert.ok(a>=0&&b>a);
+const thresholds=html.slice(a,html.indexOf('</dl>',a));
+assert.match(thresholds,/<dt>국내 4단계<\/dt>/);assert.match(thresholds,/<dt>AirCast 8단계<\/dt>/);
+for(const group of ['30 · 80 · 150','15 · 35 · 75','10 · 22 · 35 · 45 · 75 · 100 · 150','5 · 9 · 12 · 15 · 25 · 50 · 75'])assert.ok(thresholds.includes(group));
+const sources=html.slice(b,html.indexOf('</dl>',b));
+for(const label of ['현재 대기질','시간별 미세먼지','일별 미세먼지','8단계 + 공식 우선','공식 자료만','꽃가루','일출·일몰'])assert.ok(sources.includes('<dt>'+label+'</dt>'));
+assert.match(sources,/기본값으로 복귀/);assert.match(css,/settings-guide-list>div\+div\{border-top/);
+assert.match(css,/@media\(max-width:420px\).*settings-guide-list>div\{grid-template-columns:1fr/);
+console.log('PASS: labeled thresholds, provider notes, mobile stacking, accurate current-air behavior');
