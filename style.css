@@ -221,7 +221,10 @@ footer details>div{margin-top:6px}
 .combined-hour-card h2{flex-wrap:wrap;gap:6px}.combined-hour-card .tag{white-space:normal;text-align:right}
 .forecast-graph-scroll{overflow-x:auto;max-width:100%;scrollbar-width:thin;overscroll-behavior-x:contain}
 .forecast-plot{display:block;flex:none;max-width:none;overflow:visible;cursor:crosshair;touch-action:pan-x pan-y;user-select:none;-webkit-user-select:none;font-family:inherit}
-.forecast-plot:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.forecast-plot{outline:none;-webkit-tap-highlight-color:transparent}
+.forecast-plot:focus,.forecast-plot:focus-visible{outline:none}
+/* Keyboard focus is visible on the selected hour marker, not around the chart. */
+.forecast-plot:focus-visible .graph-marker{stroke-width:2.5}
 .graph-grid{stroke:var(--line);stroke-width:.8}.graph-axis{stroke:var(--muted);stroke-width:.75}
 .graph-tick,.graph-unit,.graph-date{fill:var(--muted);font-size:10px;font-variant-numeric:tabular-nums}
 .graph-date{font-size:10px;font-weight:650}.graph-unit{font-size:9px}

@@ -39,3 +39,9 @@ assert.match(app,/combinedHourSource=providerText\(hourProviders\)\+' \| '\+/);
 assert.match(app,/write\('hourlyView',hourlyView\)/);
 assert.ok(JSON.parse(fs.readFileSync(new URL('../version.json',import.meta.url),'utf8')).files.includes('hourly-graphs.js'));
 console.log('PASS: 24 hourly slots, missing gaps, one-hour weather transitions, detailed icons, date rollover, precipitation bars, PM grade bands and separate axes, touch indices, independent modes, combined source labels, offline asset');
+
+const css=fs.readFileSync(new URL('../style.css',import.meta.url),'utf8');
+assert.match(css,/\.forecast-plot:focus,\.forecast-plot:focus-visible\{outline:none\}/);
+assert.match(css,/\.forecast-plot\{outline:none;-webkit-tap-highlight-color:transparent\}/);
+assert.match(css,/\.forecast-plot:focus-visible \.graph-marker\{stroke-width:2\.5\}/);
+console.log('PASS: chart click has no outer focus outline; keyboard focus marker retained');
