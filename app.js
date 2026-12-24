@@ -1,5 +1,5 @@
 const DEFAULT_PROXY='https://aircast-api.csam-na.workers.dev';
-const VERSION='0.1.102', $=id=>document.getElementById(id), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const VERSION='0.1.103', $=id=>document.getElementById(id), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const defaults=[{id:'seoul',name:'서울 서대문구',lat:37.5791,lon:126.9368,station:'서대문구',area:'1100000000'},{id:'busan',name:'부산',lat:35.1796,lon:129.0756,station:'',area:'2600000000'},{id:'jeju',name:'제주',lat:33.4996,lon:126.5312,station:'',area:'5000000000'}];
 const catalog={weather:'현재 날씨',air:'미세먼지',hourly:'시간별 날씨',pollen:'꽃가루',week:'주간 날씨',sun:'일출·일몰'};
 function read(key,fallback){try{return JSON.parse(localStorage.getItem('aircast:'+key))??fallback}catch{return fallback}}
@@ -14,6 +14,8 @@ function theme(){document.documentElement.dataset.theme=prefs.theme==='auto'?(mq
 mq.addEventListener('change',theme);theme();
 function n(x){return x===null||x===undefined||String(x).trim()===''||String(x)==='-'?null:Number.isFinite(Number(x))?Number(x):null}
 const fmt=(x,d=0)=>n(x)===null?'–':Number(n(x).toFixed(d))===0?(0).toFixed(d):n(x).toFixed(d);const hour=s=>s?.split('T')[1]?.slice(0,5)||'–';
+const hourDate=t=>/^\d{4}-\d{2}-\d{2}T/.test(t||'')?t.slice(5,10).replace('-','/'):'–';
+const hourHead=(t,prev)=>'<div class="hour'+(!prev||t.slice(0,10)!==prev.slice(0,10)?' day-start':'')+'"><span class="hour-date">'+esc(hourDate(t))+'</span><span class="hour-time">'+esc(hour(t))+'</span>';
 const stamp=s=>s?esc(String(s).replace('T',' ').slice(0,16)):'–';
 function wx(c){c=n(c);if(c===null)return ['·','정보 없음'];if(c===0)return ['☀️','맑음'];if(c<=2)return ['🌤️','구름 조금'];if(c===3)return ['☁️','흐림'];if(c<=48)return ['🌫️','안개'];if(c<=57)return ['🌦️','이슬비'];if(c<=67)return ['🌧️','비'];if(c<=77)return ['❄️','눈'];if(c<=82)return ['🌧️','소나기'];if(c<=86)return ['🌨️','눈 소나기'];return ['⛈️','뇌우']}
 function level(value,small){let v=n(value);if(v===null||v<0)return [-1,'미제공',''];let b=small?[15,35,75]:[30,80,150];let i=b.findIndex(k=>v<=k);if(i<0)i=3;return [i,['좋음','보통','나쁨','매우 나쁨'][i],['good','fair','bad','very'][i]]}
@@ -57,8 +59,8 @@ function render(){
  let start=hr.time?.findIndex(x=>x>=String(w.time||'').slice(0,13)+':00')??0;if(start<0)start=0;
  const ahead=aheadAll.slice(0,24);
  const useKHours=prefs.weatherSource!=='model'&&ahead.length>0;
- if(useKHours)content.hourly=card('시간별 날씨','<div class="hourly">'+ahead.map(([t,f])=>'<div class="hour"><span>'+esc(hour(t))+'</span><div class="wx">'+wx(kcode(f))[0]+'</div><strong>'+fmt(f.TMP)+'°</strong><small>☂ '+fmt(f.POP)+'%</small></div>').join('')+'</div>'+source('기상청 · 단기예보 '+stamp(data.official?.forecastTime)),'기상청','wide');
- else content.hourly=card('시간별 날씨',prefs.weatherSource!=='official'&&hr.time?.length?'<div class="hourly">'+hr.time.slice(start,start+24).map((t,j)=>{let i=start+j;return '<div class="hour"><span>'+esc(hour(t))+'</span><div class="wx">'+wx(hr.weather_code?.[i])[0]+'</div><strong>'+fmt(hr.temperature_2m?.[i])+'°</strong><small>☂ '+fmt(hr.precipitation_probability?.[i])+'%</small></div>'}).join('')+'</div>'+source('Open-Meteo · 시간별 모델 예보'+(prefs.weatherSource==='auto'?' · 기상청 미연동/미제공':'')):empty('시간별 예보 없음')+(prefs.weatherSource==='official'?officialMissing:''),prefs.weatherSource==='official'?'기상청':'Open-Meteo','wide');
+ if(useKHours)content.hourly=card('시간별 날씨','<div class="hourly">'+ahead.map(([t,f],i)=>hourHead(t,ahead[i-1]?.[0])+'<div class="wx">'+wx(kcode(f))[0]+'</div><strong>'+fmt(f.TMP)+'°</strong><small>☂ '+fmt(f.POP)+'%</small></div>').join('')+'</div>'+source('기상청 · 단기예보 '+stamp(data.official?.forecastTime)),'기상청','wide');
+ else content.hourly=card('시간별 날씨',prefs.weatherSource!=='official'&&hr.time?.length?'<div class="hourly">'+hr.time.slice(start,start+24).map((t,j)=>{let i=start+j;return hourHead(t,j?hr.time[i-1]:null)+'<div class="wx">'+wx(hr.weather_code?.[i])[0]+'</div><strong>'+fmt(hr.temperature_2m?.[i])+'°</strong><small>☂ '+fmt(hr.precipitation_probability?.[i])+'%</small></div>'}).join('')+'</div>'+source('Open-Meteo · 시간별 모델 예보'+(prefs.weatherSource==='auto'?' · 기상청 미연동/미제공':'')):empty('시간별 예보 없음')+(prefs.weatherSource==='official'?officialMissing:''),prefs.weatherSource==='official'?'기상청':'Open-Meteo','wide');
  const pitems=[['oak','🌳','참나무'],['pine','🌲','소나무'],['weeds','🌿','잡초류']];
  content.pollen=card('꽃가루 위험지수','<div class="pollengrid">'+pitems.map(([id,emoji,label])=>{const row=data.official?.pollen?.[id];let x=n(row?.today);let valid=pollenInSeason(id)&&x!==null&&x>=0&&x<=3;return '<div class="pollen"><span class="plant">'+emoji+'</span><strong>'+label+'</strong><small class="'+(valid?['good','fair','bad','very'][x]:'')+'">'+(pollenInSeason(id)?valid?['낮음','보통','높음','매우 높음'][x]:'정보 없음':'비시즌')+'</small>'+(valid?'<small>내일 '+(['낮음','보통','높음','매우 높음'][n(row.tomorrow)]||'–')+'</small>':'')+'</div>'}).join('')+'</div>'+source('기상청 · 위험지수 예보'+(!prefs.proxy?' · 중계 서버 연동 필요':!p.area?' · 지역코드 설정 필요':'')),'예측');
  const useKDays=prefs.weekSource!=='model'&&kDays.length>0;
