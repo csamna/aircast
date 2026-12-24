@@ -52,7 +52,7 @@ export function lineSegments(rows,key,x,y){
  return segments;
 }
 export function weatherRuns(rows){
- const runs=[];for(let i=0;i<rows.length;i++){const r=rows[i],last=runs.at(-1);if(last&&last.state===r.state&&last.icon===r.icon)last.end=i+1;else runs.push({start:i,end:i+1,state:r.state,icon:r.icon})}return runs;
+ const runs=[];for(let i=0;i<rows.length;i++){const r=rows[i],last=runs.at(-1);if(last&&last.state===r.state&&last.icon===r.icon&&!!rows[i-1].past===!!r.past)last.end=i+1;else runs.push({start:i,end:i+1,state:r.state,icon:r.icon})}return runs;
 }
 const niceStep=v=>{const base=10**Math.floor(Math.log10(Math.max(v,0.01)));return ([1,2,2.5,5,10].find(n=>n*base>=v)||10)*base};
 function tempRange(rows){
@@ -72,36 +72,49 @@ const attr=(name,value)=>' '+name+'="'+esc(value)+'"';
 const line=(x1,y1,x2,y2,cls,extra='')=>'<line class="'+cls+'" x1="'+round(x1)+'" y1="'+round(y1)+'" x2="'+round(x2)+'" y2="'+round(y2)+'"'+extra+'/>';
 const txt=(x,y,value,cls,anchor='middle',extra='')=>'<text class="'+cls+'" x="'+round(x)+'" y="'+round(y)+'" text-anchor="'+anchor+'"'+extra+'>'+esc(value)+'</text>';
 const rect=(x,y,w,h,cls,extra='')=>'<rect class="'+cls+'" x="'+round(x)+'" y="'+round(y)+'" width="'+round(Math.max(0,w))+'" height="'+round(Math.max(0,h))+'"'+extra+'/>';
+// A dedicated axis gutter separates historic data from the current forecast.
+function axisGeometry(rows,left,right,top,bottom,height,step){
+ const pw=step*rows.length,split=rows.findIndex(r=>!r.past),gap=split>0?left:0;
+ const gapStart=left+split*step,gapEnd=gapStart+gap,end=left+pw+gap;
+ const edge=i=>left+i*step+(gap&&i>=split?gap:0);
+ const spans=gap?[[left,gapStart],[gapEnd,end]]:[[left,end]];
+ return {w:end+right,left,right,top,bottom,height,pw,step,split,gap,gapStart,gapEnd,end,spans,edge,x:i=>edge(i)+step/2};
+}
+const spanLine=(g,y,cls)=>g.spans.map(([a,b])=>line(a,y,b,y,cls)).join('');
+const spanRect=(g,y,h,cls,extra='')=>g.spans.map(([a,b])=>rect(a,y,b-a,h,cls,extra)).join('');
+export function graphPointX(index,left,plotWidth,count,split=-1,gap=0){
+ return left+(index+.5)*plotWidth/count+(split>0&&index>=split?gap:0);
+}
 function geometry(width,detail,weather,rows){
  const w=Math.max(220,Math.floor(width||320)),base=detail?Math.max(w,24*42+84):w;
- const left=36,right=weather?36:13,top=weather?48:14,bottom=weather?174:124,height=bottom+42,step=(base-left-right)/24,pw=step*rows.length,full=left+right+pw;
- return {w:full,left,right,top,bottom,height,pw,step,x:i=>left+(i+.5)*step,edge:i=>left+i*step};
+ const left=36,right=weather?36:13,top=weather?48:14,bottom=weather?174:124,height=bottom+42,step=(base-left-right)/24;
+ return axisGeometry(rows,left,right,top,bottom,height,step);
 }
 function chartStart(g,name,selected,rows,daily=false){
- const r=rows[selected]||rows[0];return '<svg class="forecast-plot" data-hour-plot data-plot-left="'+g.left+'" data-plot-width="'+g.pw+'" data-plot-size="'+g.w+'" viewBox="0 0 '+g.w+' '+g.height+'" width="'+g.w+'" height="'+g.height+'" tabindex="0" role="slider" aria-label="'+esc(name)+' · '+(daily?'날짜':'시간')+' 선택" aria-orientation="horizontal" aria-valuemin="0" aria-valuemax="'+(rows.length-1)+'" aria-valuenow="'+selected+'" aria-valuetext="'+esc(daily?dailyLabel(r.t):shortDate(r.t)+' '+hourLabel(r.t))+'">';
+ const r=rows[selected]||rows[0];return '<svg class="forecast-plot" data-hour-plot data-plot-left="'+g.left+'" data-plot-width="'+g.pw+'" data-plot-split="'+g.split+'" data-plot-gap="'+g.gap+'" data-plot-size="'+g.w+'" viewBox="0 0 '+g.w+' '+g.height+'" width="'+g.w+'" height="'+g.height+'" tabindex="0" role="slider" aria-label="'+esc(name)+' · '+(daily?'날짜':'시간')+' 선택" aria-orientation="horizontal" aria-valuemin="0" aria-valuemax="'+(rows.length-1)+'" aria-valuenow="'+selected+'" aria-valuetext="'+esc(daily?dailyLabel(r.t):shortDate(r.t)+' '+hourLabel(r.t))+'">';
 }
 function plotTicks(g,range,withPop=false){
  let out='';const count=Math.round((range.max-range.min)/range.step);
- for(let i=0;i<=count;i++){const v=range.min+i*range.step,y=g.bottom-(v-range.min)/(range.max-range.min)*(g.bottom-g.top);out+=line(g.left,y,g.left+g.pw,y,'graph-grid')+txt(g.left-5,y+3.5,round(v),'graph-tick','end')}
- if(withPop)for(let p=0;p<=100;p+=25){const y=g.bottom-p/100*(g.bottom-g.top);out+=txt(g.left+g.pw+5,y+3.5,p,'graph-tick pop-tick','start')}
+ for(let i=0;i<=count;i++){const v=range.min+i*range.step,y=g.bottom-(v-range.min)/(range.max-range.min)*(g.bottom-g.top);out+=spanLine(g,y,'graph-grid')+txt(g.left-5,y+3.5,round(v),'graph-tick','end')+(g.gap?txt(g.gapEnd-5,y+3.5,round(v),'graph-tick graph-current-tick','end'):'')}
+ if(withPop)for(let p=0;p<=100;p+=25){const y=g.bottom-p/100*(g.bottom-g.top);out+=txt(g.end+5,y+3.5,p,'graph-tick pop-tick','start')}
  return out;
 }
 function timeTicks(g,rows,detail){
  let out='';const interval=detail?1:3;
  for(let i=0;i<rows.length;i++){const r=rows[i],newDay=i===0||r.t.slice(0,10)!==rows[i-1].t.slice(0,10);
-  if(newDay){if(i)out+=line(g.edge(i),g.top,g.edge(i),g.bottom,'graph-date-line');out+=g.left+g.pw-g.edge(i)<34?txt(g.left+g.pw,g.bottom+33,shortDate(r.t),'graph-date','end'):txt(g.edge(i)+2,g.bottom+33,shortDate(r.t),'graph-date','start')}
+  if(newDay){if(i)out+=line(g.edge(i),g.top,g.edge(i),g.bottom,'graph-date-line');out+=g.end-g.edge(i)<34?txt(g.end,g.bottom+33,shortDate(r.t),'graph-date','end'):txt(g.edge(i)+2,g.bottom+33,shortDate(r.t),'graph-date','start')}
   if(i%interval===0){out+=line(g.x(i),g.bottom,g.x(i),g.bottom+4,'graph-axis')+txt(g.x(i),g.bottom+16,detail?hourLabel(r.t):r.t.slice(11,13),'graph-tick')}
  }
- return out+line(g.left,g.bottom,g.left+g.pw,g.bottom,'graph-axis');
+ return out+spanLine(g,g.bottom,'graph-axis');
 }
 function lineMarkup(rows,key,g,y,cls){
  const split=rows.findIndex(r=>!r.past),hasPast=rows.some(r=>r.past);
  const draw=(subset,offset,suffix)=>lineSegments(subset,key,i=>g.x(i+offset),y).map(seg=>seg.length===1?'<circle class="'+cls+' graph-dot'+suffix+'" cx="'+seg[0][0]+'" cy="'+seg[0][1]+'" r="2.6"/>':'<polyline class="'+cls+suffix+'" points="'+seg.map(([x,y])=>x+','+y).join(' ')+'"/>').join('');
  if(!hasPast)return draw(rows,0,'');
  if(split<0)return draw(rows,0,' graph-past');
- return draw(rows.slice(0,split+1),0,' graph-past')+draw(rows.slice(split),split,'');
+ return draw(rows.slice(0,split),0,' graph-past')+draw(rows.slice(split),split,'');
 }
-function nowMarker(g,rows){const i=rows.findIndex(r=>!r.past);return i>0?line(g.edge(i),g.top,g.edge(i),g.bottom,'graph-now') : ''}
+function nowMarker(g,unit){return g.gap?line(g.gapEnd,g.top,g.gapEnd,g.bottom,'graph-now')+txt(g.gapEnd-5,g.top-6,unit,'graph-unit graph-current-unit','end'):''}
 const marker=(g,selected)=>line(g.x(selected),g.top,g.x(selected),g.bottom,'graph-marker',' data-hour-marker');
 function weatherTone(state){return /눈/.test(state)?'snow':/뇌우|비|소나기|이슬비/.test(state)?'rain':/맑음/.test(state)?'sun':/구름 조금/.test(state)?'partly':/흐림|안개/.test(state)?'cloud':'unknown'}
 function weatherStrip(g,rows,detail,daily=false){
@@ -117,17 +130,17 @@ function weatherStrip(g,rows,detail,daily=false){
 export function weatherPlot(rows,width,detail=false,selected=0){
  const g=geometry(width,detail,true,rows),range=tempRange(rows),y=v=>g.bottom-(v-range.min)/(range.max-range.min)*(g.bottom-g.top);
  let out=chartStart(g,'시간별 날씨',selected,rows)+weatherStrip(g,rows,detail);
- out+=rect(g.left,g.top,g.pw,g.bottom-g.top,'graph-plot-bg')+plotTicks(g,range,true)+txt(g.left-6,g.top-6,'°C','graph-unit temp-tick','end')+txt(g.left+g.pw+5,g.top-6,'%','graph-unit pop-tick','start');
+ out+=spanRect(g,g.top,g.bottom-g.top,'graph-plot-bg')+plotTicks(g,range,true)+txt(g.left-6,g.top-6,'°C','graph-unit temp-tick','end')+txt(g.end+5,g.top-6,'%','graph-unit pop-tick','start');
  out+=rows.map((r,i)=>r.pop===null?'':rect(g.x(i)-g.step*.36,g.bottom-r.pop/100*(g.bottom-g.top),g.step*.72,r.pop/100*(g.bottom-g.top),'graph-rain')).join('');
- out+=lineMarkup(rows,'temp',g,y,'graph-temperature')+timeTicks(g,rows,detail)+nowMarker(g,rows)+marker(g,selected)+'</svg>';
+ out+=lineMarkup(rows,'temp',g,y,'graph-temperature')+timeTicks(g,rows,detail)+nowMarker(g,'°C')+marker(g,selected)+'</svg>';
  return out;
 }
 export function dailyWeatherPlot(rows,width,selected=0){
  const w=Math.max(220,Math.floor(width||320),rows.length*64+72),left=36,right=36,top=48,bottom=174,height=216,pw=w-left-right,step=pw/rows.length;
- const g={w,left,right,top,bottom,height,pw,step,x:i=>left+(i+.5)*step,edge:i=>left+i*step};
+ const g=axisGeometry(rows,left,right,top,bottom,height,step);
  const range=tempRange(rows.flatMap(r=>[{temp:r.min},{temp:r.max}])),y=v=>g.bottom-(v-range.min)/(range.max-range.min)*(g.bottom-g.top);
  let out=chartStart(g,'일별 날씨',selected,rows,true)+weatherStrip(g,rows,true,true);
- out+=rect(g.left,g.top,g.pw,g.bottom-g.top,'graph-plot-bg')+plotTicks(g,range,true)+txt(g.left-6,g.top-6,'°C','graph-unit temp-tick','end')+txt(g.left+g.pw+5,g.top-6,'%','graph-unit pop-tick','start');
+ out+=spanRect(g,g.top,g.bottom-g.top,'graph-plot-bg')+plotTicks(g,range,true)+txt(g.left-6,g.top-6,'°C','graph-unit temp-tick','end')+txt(g.end+5,g.top-6,'%','graph-unit pop-tick','start');
  // Daily precipitation is a secondary indicator, not a full-width column.
  const rainWidth=Math.min(16,g.step*.32);
  out+=rows.map((r,i)=>r.pop===null?'':rect(g.x(i)-rainWidth/2,g.bottom-r.pop/100*(g.bottom-g.top),rainWidth,r.pop/100*(g.bottom-g.top),'graph-rain')).join('');
@@ -136,17 +149,17 @@ export function dailyWeatherPlot(rows,width,selected=0){
   out+=rows.map((r,i)=>r[key]===null?'':'<circle class="'+cls+' graph-dot" cx="'+round(g.x(i))+'" cy="'+round(y(r[key]))+'" r="2.6"/>').join('');
  }
  for(let i=0;i<rows.length;i++)out+=line(g.x(i),g.bottom,g.x(i),g.bottom+4,'graph-axis')+txt(g.x(i),g.bottom+16,shortDate(rows[i].t),'graph-tick')+txt(g.x(i),g.bottom+30,weekday(rows[i].t),'graph-date');
- return out+line(g.left,g.bottom,g.left+g.pw,g.bottom,'graph-axis')+nowMarker(g,rows)+marker(g,selected)+'</svg>';
+ return out+spanLine(g,g.bottom,'graph-axis')+nowMarker(g,'°C')+marker(g,selected)+'</svg>';
 }
 export function airPlot(rows,key,width,scale,selected=0){
  const g=geometry(width,false,false,rows),bounds=key==='a'?scale.pm10:scale.pm25,range=pollutantRange(rows,key,bounds),y=v=>g.bottom-v/range.max*(g.bottom-g.top);
  let out=chartStart(g,key==='a'?'PM10':'PM2.5',selected,rows);
  for(let i=0;i<scale.colors.length;i++){
   const lo=i===0?0:bounds[i-1],hi=Math.min(range.max,bounds[i]??range.max);if(hi<=lo)continue;
-  out+=rect(g.left,y(hi),g.pw,y(lo)-y(hi),'graph-band',attr('style','fill:var(--'+scale.colors[i]+')'));
-  if(i>0)out+=line(g.left,y(lo),g.left+g.pw,y(lo),'graph-threshold');
+  out+=spanRect(g,y(hi),y(lo)-y(hi),'graph-band',attr('style','fill:var(--'+scale.colors[i]+')'));
+  if(i>0)out+=spanLine(g,y(lo),'graph-threshold');
  }
- out+=plotTicks(g,range)+txt(g.left-5,g.top-5,'㎍/㎥','graph-unit','end')+lineMarkup(rows,key,g,y,'graph-pm')+timeTicks(g,rows,false)+nowMarker(g,rows)+marker(g,selected)+'</svg>';
+ out+=plotTicks(g,range)+txt(g.left-5,g.top-5,'㎍/㎥','graph-unit','end')+lineMarkup(rows,key,g,y,'graph-pm')+timeTicks(g,rows,false)+nowMarker(g,'㎍/㎥')+marker(g,selected)+'</svg>';
  return out;
 }
 function grade(v,bounds,scale){if(v===null)return {label:'미제공',color:''};const i=bounds.findIndex(b=>v<=b),j=i===-1?bounds.length:i;return {label:scale.labels[j],color:scale.colors[j]}}
@@ -167,8 +180,10 @@ export function graphMarkup(rows,kind,width,mode,scale,selected=0){
  const legend='<div class="graph-legend graph-grade-legend" aria-label="미세먼지 등급">'+scale.labels.map((label,i)=>'<span><i style="background:var(--'+scale.colors[i]+')"></i>'+esc(label)+'</span>').join('')+'</div>';
  return legend+'<div class="forecast-graph-scroll"><div class="graph-pm-title">PM10</div>'+airPlot(rows,'a',width,scale,selected)+'<div class="graph-pm-title">PM2.5</div>'+airPlot(rows,'b',width,scale,selected)+'</div>'+readout;
 }
-export function graphIndexAt(clientX,rect,viewWidth,left,plotWidth,count=24){
+export function graphIndexAt(clientX,rect,viewWidth,left,plotWidth,count=24,split=-1,gap=0){
  if(!rect||!(rect.width>0)||!(plotWidth>0)||!(count>0))return null;
- const x=(clientX-rect.left)*viewWidth/rect.width;if(x<left||x>left+plotWidth)return null;
+ let x=(clientX-rect.left)*viewWidth/rect.width;
+ if(split>0&&gap>0){const start=left+split*plotWidth/count;if(x>=start&&x<start+gap)return null;if(x>=start+gap)x-=gap;}
+ if(x<left||x>left+plotWidth)return null;
  return Math.min(count-1,Math.max(0,Math.floor((x-left)/plotWidth*count)));
 }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {hourlyModes,restoreHourlyModes,hourlyTimeline,dailyTimeline,maxProbability,dailyWeatherPlot,lineSegments,weatherRuns,pollutantRange,weatherPlot,airPlot,graphMarkup,graphReadout,graphIndexAt} from '../hourly-graphs.js';
+import {hourlyModes,restoreHourlyModes,hourlyTimeline,dailyTimeline,maxProbability,dailyWeatherPlot,lineSegments,weatherRuns,pollutantRange,weatherPlot,airPlot,graphMarkup,graphReadout,graphIndexAt,graphPointX} from '../hourly-graphs.js';
 const start=Date.parse('2026-12-24T21:00:00Z');
 const rows=Array.from({length:24},(_,i)=>({t:new Date(start+i*3600000).toISOString().slice(0,16),temp:i-5,pop:i===1?100:0,icon:i===1?'🌧️':'☀️',state:i===1?'비':'맑음',a:i===2?200:i*4,b:i*2}));
 assert.deepEqual(Object.keys(hourlyModes),['hourly','airHourly','week']);assert.equal(hourlyModes.hourly.length,3);assert.equal(hourlyModes.airHourly.length,2);
@@ -83,3 +83,42 @@ for(const width of [300,600,1200,1800]){
  assert.equal(Number(bars[2][4]),126,'100% precipitation still uses full plot height');
 }
 console.log('PASS: daily rain bars remain narrow at all viewport widths; percent scale unchanged');
+
+// All graph modes reserve a true empty gutter, rather than painting over the past.
+const histRows=hourlyTimeline([...Array.from({length:12},(_,i)=>({...rows[0],t:new Date(start+(i-12)*3600000).toISOString().slice(0,16),past:true})),...rows],'weather');
+const histAir=hourlyTimeline([...Array.from({length:12},(_,i)=>({...rows[0],t:new Date(start+(i-12)*3600000).toISOString().slice(0,16),past:true})),...rows],'air');
+const histDays=days.map((r,i)=>({...r,past:i<3,pop:i<3?null:r.pop}));
+for(const [chart,count,split] of [
+ [weatherPlot(histRows,300,false,12),36,12],
+ [weatherPlot(histRows,300,true,12),36,12],
+ [airPlot(histAir,'a',300,detail8,12),36,12],
+ [airPlot(histAir,'b',300,detail8,12),36,12],
+ [dailyWeatherPlot(histDays,300,3),7,3]
+]){
+ const getAttr=k=>Number(chart.match(new RegExp('data-plot-'+k+'="([^"]+)"'))[1]);
+ const left=getAttr('left'),pw=getAttr('width'),gap=getAttr('gap'),size=getAttr('size'),a=left+split*pw/count,b=a+gap;
+ assert.equal(gap,36);assert.equal(getAttr('split'),split);
+ const ticks=[...chart.matchAll(/class="graph-tick graph-current-tick" x="([^"]+)" y="([^"]+)" text-anchor="end">([^<]+)/g)];
+ assert.ok(ticks.length>=4);
+ for(const [,x,y,v] of ticks){assert.ok(+x>a&&+x<b);assert.ok(chart.includes('class="graph-tick" x="'+(left-5)+'" y="'+y+'" text-anchor="end">'+v+'</text>'));}
+ assert.match(chart,/graph-current-unit/);
+ for(const [,x,w] of chart.matchAll(/<rect class="(?:graph-plot-bg|graph-band|graph-rain|weather-run [^"]+)" x="([^"]+)" y="[^"]+" width="([^"]+)"/g))assert.ok(+x+ +w<=a+.15||+x>=b-.15,'rect does not occupy gutter');
+ for(const [,points] of chart.matchAll(/<polyline class="[^"]+" points="([^"]+)"/g)){
+   const xx=points.split(' ').map(p=>+p.split(',')[0]);
+   assert.ok(Math.max(...xx)<a||Math.min(...xx)>b,'line does not bridge gutter');
+ }
+ for(let i=0;i<count;i++){
+  const x=graphPointX(i,left,pw,count,split,gap);
+  assert.equal(graphIndexAt(x,{left:0,width:size},size,left,pw,count,split,gap),i);
+ }
+ assert.equal(graphIndexAt((a+b)/2,{left:0,width:size},size,left,pw,count,split,gap),null);
+ assert.equal(graphIndexAt(b,{left:0,width:size},size,left,pw,count,split,gap),split);
+ const currentX=graphPointX(split,left,pw,count,split,gap);
+ const markerX=+chart.match(/class="graph-marker" x1="([^"]+)"/)[1];
+ assert.ok(Math.abs(markerX-currentX)<.1);
+}
+assert.doesNotMatch(overview,/graph-current-tick|graph-current-unit/);
+assert.match(overview,/data-plot-gap="0"/);
+assert.match(app,/graphPointX\(index,Number\(plot.dataset.plotLeft\)/);
+assert.match(app,/Number\(plot.dataset.plotLeft\)\+first\*Number\(plot.dataset.plotWidth\)/);
+console.log('PASS: dedicated current-axis gutter, equal ticks, no data overlaps, scroll anchoring, touch and marker positions in every graph mode');

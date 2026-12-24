@@ -1,9 +1,9 @@
 import {historyHours,historyDays,historicalRows,historyAir,historyWeather,historyWeatherDays,historyAirDays,asosStation} from './history.js';
 import {kasiSupported,selectSun} from './sun-data.js';
-import {hourlyModes,restoreHourlyModes,hourlyTimeline,dailyTimeline,maxProbability,graphMarkup,graphReadout,graphIndexAt} from './hourly-graphs.js';
+import {hourlyModes,restoreHourlyModes,hourlyTimeline,dailyTimeline,maxProbability,graphMarkup,graphReadout,graphIndexAt,graphPointX} from './hourly-graphs.js';
 import {airSourceKeys,restoreCurrentAir,updateCurrentAir,currentAirView} from './air-cache.js';
 const DEFAULT_PROXY='https://aircast-api.csam-na.workers.dev';
-const VERSION='0.1.139', $=id=>document.getElementById(id), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const VERSION='0.1.140', $=id=>document.getElementById(id), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const defaults=[{id:'seoul',name:'서울 서대문구',lat:37.5791,lon:126.9368,station:'서대문구',area:'1100000000'},{id:'busan',name:'부산',lat:35.1796,lon:129.0756,station:'',area:'2600000000'},{id:'jeju',name:'제주',lat:33.4996,lon:126.5312,station:'',area:'5000000000'}];
 const catalog={weather:'현재 날씨',air:'미세먼지',hourly:'시간별 날씨',airHourly:'시간별 미세먼지',combinedHourly:'시간별 종합 예보',airDaily:'일별 미세먼지',combinedDaily:'일별 종합 예보',pollen:'꽃가루',week:'일별 날씨',sun:'일출·일몰'};
 function read(key,fallback){try{return JSON.parse(localStorage.getItem('aircast:'+key))??fallback}catch{return fallback}}
@@ -150,10 +150,10 @@ function drawHourlyGraphs(){
   const width=Math.floor(host.clientWidth);if(width<=0)continue;
   const mode=hourlyView[id],scale=airScale(),key=width+'|'+mode+'|'+prefs.airScale;
   if(host.dataset.renderKey===key)continue;
-  const priorScroll=host.querySelector('.forecast-graph-scroll'),scrollLeft=priorScroll?.scrollLeft;
+  const priorScroll=host.querySelector('.forecast-graph-scroll'),scrollLeft=host.dataset.renderKey?.split('|')[1]===mode?priorScroll?.scrollLeft:undefined;
   host.innerHTML=graphMarkup(model.rows,model.kind,width,mode,scale,model.selected);
   host.dataset.renderKey=key;
-  const scroll=host.querySelector('.forecast-graph-scroll');if(scroll){const plot=scroll.querySelector('[data-hour-plot]'),first=model.rows.findIndex(r=>!r.past);scroll.scrollLeft=scrollLeft??(plot&&first>0?first*Number(plot.dataset.plotWidth)/model.rows.length:0);}
+  const scroll=host.querySelector('.forecast-graph-scroll');if(scroll){const plot=scroll.querySelector('[data-hour-plot]'),first=model.rows.findIndex(r=>!r.past);scroll.scrollLeft=scrollLeft??(plot&&first>0?Number(plot.dataset.plotLeft)+first*Number(plot.dataset.plotWidth)/model.rows.length:0);}
  }
 }
 function scheduleHourlyGraphs(){
@@ -165,7 +165,7 @@ function setHourlyGraphIndex(section,index){
  const model=hourlyGraphModels[section.dataset.hourlyCard];if(!model?.rows[index])return;
  model.selected=index;
  section.querySelectorAll('[data-hour-plot]').forEach(plot=>{
-  const x=Number(plot.dataset.plotLeft)+(index+.5)*Number(plot.dataset.plotWidth)/model.rows.length,marker=plot.querySelector('[data-hour-marker]');
+  const x=graphPointX(index,Number(plot.dataset.plotLeft),Number(plot.dataset.plotWidth),model.rows.length,Number(plot.dataset.plotSplit),Number(plot.dataset.plotGap)),marker=plot.querySelector('[data-hour-marker]');
   marker?.setAttribute('x1',x);marker?.setAttribute('x2',x);
   plot.setAttribute('aria-valuenow',index);
   plot.setAttribute('aria-valuetext',model.kind==='daily'?model.rows[index].t.slice(0,10):model.rows[index].t.replace('T',' '));
@@ -186,7 +186,7 @@ function handleHourlyGraphClick(e){
  }
  const plot=e.target.closest?.('[data-hour-plot]');if(!plot)return false;
  const section=plot.closest('[data-hourly-card]'),model=hourlyGraphModels[section?.dataset.hourlyCard];if(!model)return false;
- const index=graphIndexAt(e.clientX,plot.getBoundingClientRect(),Number(plot.dataset.plotSize),Number(plot.dataset.plotLeft),Number(plot.dataset.plotWidth),model.rows.length);
+ const index=graphIndexAt(e.clientX,plot.getBoundingClientRect(),Number(plot.dataset.plotSize),Number(plot.dataset.plotLeft),Number(plot.dataset.plotWidth),model.rows.length,Number(plot.dataset.plotSplit),Number(plot.dataset.plotGap));
  if(section&&index!==null)setHourlyGraphIndex(section,index);
  return true;
 }
@@ -196,7 +196,7 @@ function handleHourlyGraphKey(e){
  const last=model.rows.length-1,index=e.key==='Home'?0:e.key==='End'?last:Math.max(0,Math.min(last,model.selected+(e.key==='ArrowLeft'?-1:1)));
  setHourlyGraphIndex(section,index);
  const scroll=plot.closest('.forecast-graph-scroll');if(scroll&&scroll.scrollWidth>scroll.clientWidth){
-  const x=Number(plot.dataset.plotLeft)+(index+.5)*Number(plot.dataset.plotWidth)/model.rows.length;
+  const x=graphPointX(index,Number(plot.dataset.plotLeft),Number(plot.dataset.plotWidth),model.rows.length,Number(plot.dataset.plotSplit),Number(plot.dataset.plotGap));
   if(x<scroll.scrollLeft+16||x>scroll.scrollLeft+scroll.clientWidth-16)scroll.scrollLeft=x-scroll.clientWidth/2;
  }
 }
