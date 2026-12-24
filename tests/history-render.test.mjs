@@ -30,3 +30,7 @@ assert.doesNotMatch(markup,/history-past history-start/);
 const css=fs.readFileSync(new URL('../style.css',import.meta.url),'utf8');
 assert.match(css,/\.hour\.history-past,\.aq-day\.history-past\{--date-border:#a8adb0\}/);
 console.log('PASS: all six forecast cards use gray top border for history only');
+
+assert.match(css,/\.graph-past\{stroke-dasharray:1 5;stroke-linecap:round\}/);
+assert.match(css,/\.graph-now\{stroke:var\(--muted\);stroke-width:1;stroke-dasharray:3 3\}/);
+console.log('PASS: historical dotted style, unchanged boundary');
