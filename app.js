@@ -1,5 +1,5 @@
 const DEFAULT_PROXY='https://aircast-api.csam-na.workers.dev';
-const VERSION='0.1.118', $=id=>document.getElementById(id), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const VERSION='0.1.119', $=id=>document.getElementById(id), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const defaults=[{id:'seoul',name:'서울 서대문구',lat:37.5791,lon:126.9368,station:'서대문구',area:'1100000000'},{id:'busan',name:'부산',lat:35.1796,lon:129.0756,station:'',area:'2600000000'},{id:'jeju',name:'제주',lat:33.4996,lon:126.5312,station:'',area:'5000000000'}];
 const catalog={weather:'현재 날씨',air:'미세먼지',hourly:'시간별 날씨',airHourly:'시간별 미세먼지',combinedHourly:'시간별 종합 예보',airDaily:'일별 미세먼지',combinedDaily:'일별 종합 예보',pollen:'꽃가루',week:'주간 날씨',sun:'일출·일몰'};
 function read(key,fallback){try{return JSON.parse(localStorage.getItem('aircast:'+key))??fallback}catch{return fallback}}
@@ -175,16 +175,14 @@ function render(){
   (!officialOnly?(d?periodsMarkup(d):'<div class="aq-periods">'+['아침','점심','저녁'].map(label=>'<div><small>'+label+'</small><span class="aq-badge">미제공</span></div>').join('')+'</div>'):'')+
   '<div id="'+dailyCardKey(combined)+'-detail-'+esc(date)+'" class="daily-inline-detail"'+(dailyExpansion[dailyCardKey(combined)]?'':' hidden')+'>'+detailMarkup(date,combined)+'</div></article>';
  }).join('')+'</div>';
- const detailRows=rows=>'<dl class="day-detail-meta">'+rows.filter(([label,value])=>value!==null&&value!==undefined&&value!=='').map(([label,value])=>'<div><dt>'+esc(label)+'</dt><dd>'+esc(value)+'</dd></div>').join('')+'</dl>';
  const detailModelPair=(a,b)=>'<div class="detail-grade-grid"><div><span>PM10</span>'+modelGrade(a,false)+'<small>'+esc(pmText(a))+' ㎍/㎥</small></div><div><span>PM2.5</span>'+modelGrade(b,true)+'<small>'+esc(pmText(b))+' ㎍/㎥</small></div></div>';
  const detailOfficialPair=o=>'<div class="detail-grade-grid"><div><span>PM10</span>'+officialGrade(o?.PM10?.grade)+'</div><div><span>PM2.5</span>'+officialGrade(o?.PM25?.grade)+'</div></div>';
  const detailMarkup=(date,combined)=>{
-  const {o,d,primary}=forecastDays.get(date),f=combined?weatherDay(date):null;
+  const {o,d}=forecastDays.get(date);
   const section=(title,body,cls='')=>'<section class="day-detail-section '+cls+'"><h3>'+esc(title)+'</h3>'+body+'</section>';
-  const officialBlock=()=>section('에어코리아 · 4단계'+(primary==='official'?' (기본)':''),o?detailOfficialPair(o)+detailRows([['예보 지역',region],['PM10 발표',fullStamp(o.PM10?.issued)],['PM2.5 발표',fullStamp(o.PM25?.issued)],['제공 정보','일평균 등급 · 농도 미제공']]):empty('공식 예보 미제공'),'official-detail');
-  const modelBlock=()=>section('Open-Meteo · '+scaleName()+(primary==='model'?' (기본)':''),d?detailModelPair(d.a,d.b)+detailRows([['자료 유형','CAMS 모델 일평균 (실측 아님)'],['발표 시각','API 미제공']])+'<div class="day-detail-periods">'+d.periods.map((s,i)=>'<div><h4>'+s.label+' <small>'+['06–11시','12–17시','18–23시'][i]+'</small></h4>'+detailModelPair(s.a,s.b)+'</div>').join('')+'</div>':empty('모델 예측 미제공'),'model-detail');
-  return (combined?section('날씨 출처',f?detailRows([['출처',f.provider],['발표 시각',f.provider==='기상청'?fullStamp(data.official?.forecastTime):'API 미제공']]):empty('날씨 미제공'),'weather-detail'):'')+
-  (!modelOnly?officialBlock():'')+(!officialOnly?modelBlock():'');
+  const officialBlock=()=>section('공식 4단계',hasOfficialGrade(o)?detailOfficialPair(o):empty('미제공'),'official-detail');
+  const modelBlock=()=>section('모델 '+(detailScale?'8단계':'4단계'),d?detailModelPair(d.a,d.b)+'<div class="day-detail-periods">'+d.periods.map((s,i)=>'<div><h4>'+s.label+' <small>'+['06–11시','12–17시','18–23시'][i]+'</small></h4>'+detailModelPair(s.a,s.b)+'</div>').join('')+'</div>':empty('미제공'),'model-detail');
+  return (!modelOnly?officialBlock():'')+(!officialOnly?modelBlock():'');
  };
  const dailyForecastCard=(combined,body)=>{
   const key=dailyCardKey(combined),expanded=dailyExpansion[key],title=combined?'일별 종합 예보':'일별 미세먼지';
@@ -192,13 +190,35 @@ function render(){
   return '<section class="card wide daily-forecast-card" data-daily-card="'+key+'"><h2><span>'+title+'</span><button type="button" class="daily-expand-button" data-daily-toggle="'+key+'" aria-expanded="'+expanded+'"'+(controls?' aria-controls="'+esc(controls)+'"':' disabled')+'>'+dailyButtonText(expanded)+'</button></h2>'+body+'</section>';
  };
  const dailyNotice=officialOnly8?'<p class="daily-notice">에어코리아 공식 일별 예보는 4단계만 제공됩니다.</p>':'';
+ // Group identical issue times instead of repeating source metadata within each date card.
+ const groupedDates=(dates,keyFor)=>{
+  const groups=new Map();
+  for(const date of dates){const key=keyFor(date);if(!key)continue;if(!groups.has(key))groups.set(key,[]);groups.get(key).push(date.slice(5).replace('-','/'))}
+  return [...groups].map(([value,dates])=>[dates.join(' · '),value]);
+ };
+ const officialIssueRows=()=>groupedDates(shownDates,date=>{
+  const o=modelOnly?null:officialAirDays[date];if(!hasOfficialGrade(o))return null;
+  const a=fullStamp(o.PM10?.issued),b=fullStamp(o.PM25?.issued);
+  return a===b?a:'PM10 '+a+' / PM2.5 '+b;
+ }).map(([dates,issued])=>[dates+' 공식 발표',issued]);
+ const dailyWeatherRows=()=>{
+  const groups=groupedDates(shownDates,date=>weatherDay(date)?.provider||'미제공');
+  return [
+   ['날씨',providerText(dayProviders)],...(groups.length>1?groups.map(([dates,provider])=>[dates+' 날씨',provider]):[]),
+   ['기상청 발표',dayProviders.includes('기상청')?fullStamp(data.official?.forecastTime):null],
+   ['Open-Meteo 날씨 발표',dayProviders.includes('Open-Meteo')?'API 미제공':null]
+  ];
+ };
  const dailySources=combined=>{
   const dailyScale=officialOnly?'국내 4단계':scaleName();
   const mainSource=officialOnly?'에어코리아':modelOnly||auto8?'Open-Meteo':primarySources.length===1?(primarySources[0]==='official'?'에어코리아':'Open-Meteo'):primarySources.length>1?'에어코리아 / Open-Meteo':'미제공';
   return sourceInfo('일평균: '+mainSource+' · '+dailyScale+(!officialOnly?' / 시간대: 모델':''),[
-   ...(combined?[['날씨',providerText(dayProviders)],['기상청 발표',dayProviders.includes('기상청')?fullStamp(data.official?.forecastTime):null]]:[]),
-   ['일평균 기준',dailyScale],['공식 예보',hasOfficial?'에어코리아 · 지역별 4단계 일평균 등급':null],
-   ['모델 예보',hasModel?'Open-Meteo · CAMS 모델 예측 (실측 아님)':null],
+   ...(combined?dailyWeatherRows():[]),
+   ['일평균 기준',dailyScale],
+   ['공식 예보',!modelOnly?'에어코리아 · 4단계 일평균 등급 (농도·시간별 미제공)':null],
+   ['공식 예보 지역',hasOfficial?region:null],...officialIssueRows(),
+   ['모델 예보',!officialOnly?'Open-Meteo · CAMS 모델 예측 (실측 아님)':null],
+   ['모델 발표 시각',hasModel?'API 미제공':null],['농도 단위',hasModel?'㎍/㎥':null],
    ['시간대 평균',!officialOnly?'아침 06–11시 / 점심 12–17시 / 저녁 18–23시':null],
    ['8단계 안내',auto8?'일평균은 모델 8단계 사용, 공식 4단계는 자세히 보기에서 확인':officialOnly8?'공식 일별 예보는 4단계만 가능':null]
   ]);
