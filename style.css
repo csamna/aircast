@@ -299,8 +299,7 @@ footer details>div{margin-top:6px}
 .map-popup .map-missing{background:none;color:#60766e}
 @media(max-width:480px){#air-map{height:clamp(320px,58vh,620px)}}
 
-/* Quiet basemap and progressive station labels. Background filtering never touches observations. */
-#air-map.map-basemap-fallback .leaflet-tile-pane{filter:grayscale(.85) saturate(.35) opacity(.62)}
+/* Progressive station labels. */
 .map-station-name{position:absolute;top:calc(50% + 15px);left:50%;transform:translateX(-50%);display:none;white-space:nowrap;font:650 11px/1.25 -apple-system,BlinkMacSystemFont,"Noto Sans KR","Malgun Gothic",sans-serif;color:#263c3d;background:rgba(255,255,255,.88);border-radius:4px;padding:1px 4px;pointer-events:none}
 .map-show-names .map-station-name{display:block}
 .map-show-names .map-name-suppressed .map-station-name{visibility:hidden}

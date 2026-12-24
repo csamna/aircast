@@ -1,9 +1,5 @@
 // Load the map only when requested; the regular dashboard remains independent.
 const LIB='https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/';
-const VECTOR_STYLE='https://tiles.openfreemap.org/styles/positron';
-const VECTOR_LIB='https://unpkg.com/maplibre-gl@4.7.1/dist/';
-const VECTOR_ADAPTER='https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.0.22/leaflet-maplibre-gl.js';
-const VECTOR_ATTRIBUTION='<a href="https://openfreemap.org/" target="_blank" rel="noopener">OpenFreeMap</a> · © <a href="https://openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>';
 const TILES='https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 const TTL=5*60*1000,STALE=3*60*60*1000;
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -37,37 +33,6 @@ function leaflet(){
   loadAsset('script',{src:LIB+'leaflet.js',integrity:'sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo='})
  ]).then(()=>{if(!window.L)throw Error('Map unavailable');return window.L}).catch(e=>{leafletPromise=null;throw e});
  return leafletPromise;
-}
-// Keep administrative outlines and place names; suppress distracting street and detail layers.
-export function simplifyBaseStyle(style){
- if(style?.version!==8||!Array.isArray(style.layers))throw Error('Invalid map style');
- const hiddenSources=new Set(['park','landuse','landcover','building','aeroway','aerodrome_label','transportation_name','poi','housenumber','water_name','waterway']);
- return {...style,layers:style.layers.map(l=>{
-  const layer={...l,layout:{...l.layout},paint:{...l.paint}};
-  if(hiddenSources.has(l['source-layer'])||/^(?:highway_path|highway_minor|railway|road_pier|road_area_pier|tunnel)/.test(l.id))layer.layout.visibility='none';
-  if(l.id==='background')layer.paint['background-color']='#f4f5f2';
-  if(l.id==='water')layer.paint['fill-color']='#dce9ed';
-  if(l['source-layer']==='transportation'&&l.type==='line')layer.paint['line-opacity']=.35;
-  if(l['source-layer']==='boundary'&&l.type==='line'){layer.paint['line-color']='#aeb7b8';layer.paint['line-opacity']=.65;}
-  if(l['source-layer']==='place'&&l.type==='symbol'){
-   layer.layout['text-field']=['coalesce',['get','name:ko'],['get','name:nonlatin'],['get','name'],['get','name_en']];
-   layer.paint['text-color']='#6c7779';
-   if(l.id==='label_other'||l.id==='label_village')layer.minzoom=Math.max(l.minzoom||0,12);
-  }
-  return layer;
- })};
-}
-let vectorPromise;
-function vectorAssets(){
- if(!vectorPromise)vectorPromise=(async()=>{
-  await Promise.all([
-   loadAsset('link',{rel:'stylesheet',href:VECTOR_LIB+'maplibre-gl.css',integrity:'sha256-V2sIX92Uh6ZaGSFTKMHghsB85b9toJtmazgG09AI2uk='}),
-   loadAsset('script',{src:VECTOR_LIB+'maplibre-gl.js',integrity:'sha256-vpYzxNhw4m+zfxz+XFp3GBZnEUAD6hYgeseFDY2ordE='})
-  ]);
-  await loadAsset('script',{src:VECTOR_ADAPTER,integrity:'sha256-WezY0rMnedJPG9Jrh8iJDyfkpueFjZk70X5Nh45tJnc='});
-  if(!window.L?.maplibreGL||!window.maplibregl)throw Error('Vector map unavailable');
- })().catch(e=>{vectorPromise=null;throw e});
- return vectorPromise;
 }
 export const markerMode=zoom=>zoom>=12?'names':zoom>=9?'values':'dots';
 const overlaps=(a,b)=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;
@@ -106,35 +71,18 @@ export function setupAirMap({getProxy,getScale,getPlace,read,write,onDashboard})
   for(const p of points)p.el.classList.toggle('map-name-suppressed',!visible.has(p.id));
  }
  function zoomStyle(){const mode=markerMode(map.getZoom());deck.classList.toggle('map-show-values',mode!=='dots');deck.classList.toggle('map-show-names',mode==='names');nameLayout()}
- function fallbackRaster(){
-  if(layer){try{map.removeLayer(layer)}catch{}layer=null;}
-  deck.classList.add('map-basemap-fallback');
-  const notice=$('map-tile-status');notice.textContent='간소화 지도를 불러오지 못해 기본 지도로 표시합니다.';notice.hidden=false;
-  layer=L.tileLayer(TILES,{maxZoom:16,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>',keepBuffer:1,updateWhenIdle:true,referrerPolicy:'strict-origin-when-cross-origin'}).addTo(map);
-  layer.on('tileerror',()=>{tileFailed=true;notice.hidden=false;notice.textContent='배경 지도를 일부 불러오지 못했습니다.'});
-  layer.on('load',()=>{if(!tileFailed)notice.textContent='간소화 지도를 불러오지 못해 기본 지도로 표시합니다.';tileFailed=false});
- }
- async function installBasemap(){
-  try{
-   const [style]=await Promise.all([fetch(VECTOR_STYLE,{signal:AbortSignal.timeout(12000)}).then(r=>{if(!r.ok)throw Error('Style unavailable');return r.json()}).then(simplifyBaseStyle),vectorAssets()]);
-   const vector=L.maplibreGL({style,attribution:VECTOR_ATTRIBUTION,interactive:false,padding:.05});
-   layer=vector;vector.addTo(map);
-   const gl=vector.getMaplibreMap();
-   let ready=false;
-   const timer=setTimeout(()=>{if(!ready&&layer===vector)fallbackRaster()},15000);
-   gl.once('load',()=>{ready=true;clearTimeout(timer);if(layer===vector){deck.classList.remove('map-basemap-fallback');$('map-tile-status').hidden=true;}});
-   gl.on('error',()=>{if(ready&&layer===vector){$('map-tile-status').textContent='배경 지도를 일부 불러오지 못했습니다.';$('map-tile-status').hidden=false;}});
-  }catch{fallbackRaster()}
- }
- function nationwide(){map?.fitBounds([[33.1,125],[38.65,130.2]],{padding:[12,12]})}
- function nearPlace(){const p=getPlace();if(p&&p.lat>=32&&p.lat<=39.5&&p.lon>=124&&p.lon<=132)map?.setView([p.lat,p.lon],12);else nationwide()}
+ function nationwide(){map?.fitBounds([[33.1,125],[38.65,130.2]],{padding:[12,12],animate:false})}
+ function nearPlace(){const p=getPlace();if(p&&p.lat>=32&&p.lat<=39.5&&p.lon>=124&&p.lon<=132)map?.setView([p.lat,p.lon],12,{animate:false});else nationwide()}
  async function ensureMap(){
   if(map)return;
   L=await leaflet();if(map||!active)return;
   map=L.map(deck,{minZoom:6,maxZoom:16,worldCopyJump:false,maxBounds:[[30,120],[42,135]],maxBoundsViscosity:.6,zoomControl:true,attributionControl:true});
   map.attributionControl.setPrefix(false);
+  layer=L.tileLayer(TILES,{maxZoom:16,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>',keepBuffer:1,updateWhenIdle:true,referrerPolicy:'strict-origin-when-cross-origin'}).addTo(map);
+  layer.on('tileerror',()=>{tileFailed=true;$('map-tile-status').hidden=false});
+  layer.on('load',()=>{if(!tileFailed)$('map-tile-status').hidden=true;tileFailed=false});
   markers=L.layerGroup().addTo(map);map.on('zoomend',zoomStyle);map.on('moveend resize',nameLayout);
-  nationwide();zoomStyle();void installBasemap();
+  nationwide();zoomStyle();
  }
  function render(){
   displayControls();if(!map||!cache||cache.proxy!==getProxy())return;
