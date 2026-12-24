@@ -257,7 +257,7 @@ footer details>div{margin-top:6px}
 :root[data-theme=dark]{--forecast-low:#73b9da}
 .graph-past{stroke-dasharray:1 5;stroke-linecap:round}
 .graph-now{stroke:var(--muted);stroke-width:1;stroke-dasharray:3 3}
-.history-start{border-left:2px solid var(--muted)}
+/* history-start remains a scroll anchor only. */
 .past-pop-placeholder{min-height:1.5em}
 
 /* Past cards share a neutral top accent; present/future calendar colors remain unchanged. */

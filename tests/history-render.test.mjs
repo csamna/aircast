@@ -34,3 +34,11 @@ console.log('PASS: all six forecast cards use gray top border for history only')
 assert.match(css,/\.graph-past\{stroke-dasharray:1 5;stroke-linecap:round\}/);
 assert.match(css,/\.graph-now\{stroke:var\(--muted\);stroke-width:1;stroke-dasharray:3 3\}/);
 console.log('PASS: historical dotted style, unchanged boundary');
+
+assert.equal(vm.runInContext("hourPalette('2026-12-25T00:00','2026-12-25')",ctx),0);
+assert.equal(vm.runInContext("hourPalette('2026-12-26T00:00','2026-12-25')",ctx),1);
+assert.equal(vm.runInContext("hourPalette('2026-12-27T00:00','2026-12-25')",ctx),2);
+assert.equal(vm.runInContext("hourPalette('2027-01-01T00:00','2026-12-31')",ctx),1);
+assert.equal([...markup.matchAll(/class="(?:hour|aq-day compact-day) date-color-0 history-start[^"]*"/g)].length,6);
+assert.doesNotMatch(css,/\.history-start\{[^}]*border/);
+console.log('PASS: local today begins blue in all six cards; no left-border styling; scroll anchors remain');
