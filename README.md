@@ -1,4 +1,4 @@
-# AirCast · Ver 0.1.109
+# AirCast · Ver 0.1.110
 
 개인 맞춤형 야외환경 정보 및 예보 PWA.
 - 기본: Open-Meteo 날씨·24시간/7일 예보·CAMS PM 추정·일출/일몰 (비상업용)
