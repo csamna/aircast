@@ -23,3 +23,10 @@ const markup=el('dashboard').innerHTML;
 assert.match(markup,/history-start/);assert.match(markup,/past-pop-placeholder/);assert.match(markup,/Open-Meteo \(과거 모델\)/);assert.match(markup,/에어코리아 \(관측\)/);
 assert.doesNotMatch(markup,/undefined|NaN/);
 console.log('PASS: app render with empty cache, mixed history, forecast, source display and boundaries');
+
+const pastCards=[...markup.matchAll(/class="(?:hour|aq-day compact-day) date-color-\d history-past[^"]*"/g)];
+assert.equal(pastCards.length,45,'12 historic hourly cards × 3 and 3 historic daily cards × 3');
+assert.doesNotMatch(markup,/history-past history-start/);
+const css=fs.readFileSync(new URL('../style.css',import.meta.url),'utf8');
+assert.match(css,/\.hour\.history-past,\.aq-day\.history-past\{--date-border:#a8adb0\}/);
+console.log('PASS: all six forecast cards use gray top border for history only');

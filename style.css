@@ -259,3 +259,7 @@ footer details>div{margin-top:6px}
 .graph-now{stroke:var(--muted);stroke-width:1;stroke-dasharray:3 3}
 .history-start{border-left:2px solid var(--muted)}
 .past-pop-placeholder{min-height:1.5em}
+
+/* Past cards share a neutral top accent; present/future calendar colors remain unchanged. */
+.hour.history-past,.aq-day.history-past{--date-border:#a8adb0}
+:root[data-theme=dark] .hour.history-past,:root[data-theme=dark] .aq-day.history-past{--date-border:#92989c}
