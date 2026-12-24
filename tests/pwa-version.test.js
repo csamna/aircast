@@ -17,7 +17,7 @@ const caches={
 };
 let windows=[{id:'a',url:base}];
 function publish(v,missing){
- const files=v==='0.1.132'?[...lists,'air-cache.js','hourly-graphs.js','sun-data.js']:v==='0.1.130'?[...lists,'air-cache.js','hourly-graphs.js']:v==='0.1.122'?[...lists,'air-cache.js']:lists;
+ const files=v==='0.1.135'?[...lists,'air-cache.js','hourly-graphs.js','sun-data.js','history.js']:v==='0.1.132'?[...lists,'air-cache.js','hourly-graphs.js','sun-data.js']:v==='0.1.130'?[...lists,'air-cache.js','hourly-graphs.js']:v==='0.1.122'?[...lists,'air-cache.js']:lists;
  network.set(base+'version.json',JSON.stringify({version:v,files}));
  for(const f of files){const u=base+'releases/v'+v+'/'+f;if(f===missing)network.delete(u);else network.set(u,f==='index.html'?'<html data-pwa-version="'+v+'">':v+' '+f);}
  network.set(base+'index.html','network latest '+v);
@@ -57,5 +57,7 @@ function boot(){
  publish('0.1.130');reply=await w.message('PWA_UPDATE','0.1.130');assert.equal(reply.ok,true);network.delete(base+'releases/v0.1.130/hourly-graphs.js');assert.equal(await w.page(base+'hourly-graphs.js'),'0.1.130 hourly-graphs.js');
  publish('0.1.132','sun-data.js');reply=await w.message('PWA_UPDATE','0.1.132');assert.equal(reply.ok,false);assert.match(await w.page(),/0\.1\.130/);
  publish('0.1.132');reply=await w.message('PWA_UPDATE','0.1.132');assert.equal(reply.ok,true);network.delete(base+'releases/v0.1.132/sun-data.js');assert.equal(await w.page(base+'sun-data.js'),'0.1.132 sun-data.js');
+ publish('0.1.135','history.js');reply=await w.message('PWA_UPDATE','0.1.135');assert.equal(reply.ok,false);assert.match(await w.page(),/0\.1\.132/);
+ publish('0.1.135');reply=await w.message('PWA_UPDATE','0.1.135');assert.equal(reply.ok,true);assert.equal(await w.page(base+'history.js'),'0.1.135 history.js');
  console.log('PASS: new release module verified, migration activation after complete staging, failed first install, asset version pin, external API bypass, version mismatch, query URL handling, cache namespace isolation, initial install, automatic check, version pin after restart, failed download, multi-window safeguard, changed latest, explicit update, offline access, previous release retention');
 })().catch(e=>{console.error(e);process.exitCode=1;});

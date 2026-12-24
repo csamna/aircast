@@ -78,20 +78,36 @@ async function fetchSun(origin,lat,lon,locdate,key,cache,ctx){
  const saved=reply(result);saved.headers.set('Cache-Control','public, max-age=86400');
  ctx.waitUntil(cache.put(cacheKey,saved));return result;
 }
+// Optional historical observations are isolated from the normal forecast response.
+async function historical(req,u,env,ctx,station){
+ const h=Number(u.searchParams.get('hours')),days=Number(u.searchParams.get('days')),asos=u.searchParams.get('asos')||'';
+ if(![0,6,12,24,48].includes(h)||![0,1,3,7,14].includes(days)||(asos&&!/^\d{3}$/.test(asos)))return reply({error:'Invalid history parameters'},400);
+ const now=Date.now(),end=kst(new Date(now-3600000)),today=kst(new Date(now)).date,start=kst(new Date(now-Math.max(h,days*24)*3600000)).date;
+ const url=new URL(u.origin+'/cache/history');url.search=new URLSearchParams({station,asos,hours:h,days,at:end.date+pad(end.h),v:'135'});
+ const key=new Request(url.href),cache=caches.default,cached=await cache.match(key);if(cached)return cached;
+ if(env.API_LIMIT){const lim=await env.API_LIMIT.limit({key:req.headers.get('CF-Connecting-IP')||'unknown'});if(!lim.success)return reply({error:'Rate limit'},429)}
+ const result={station,asos,air:[],hourly:[],daily:[],diagnostics:{}},jobs=[];
+ const get=(name,path,params)=>jobs.push((async()=>{try{result[name]=await upstream(path,params,env.DATA_GO_KR_KEY)}catch(e){result.diagnostics[name]=safeError(e)}})());
+ if(station&&(h||days))get('air',AIR,{stationName:station,dataTerm:'MONTH',returnType:'json',numOfRows:744,ver:'1.3'});
+ if(asos&&(h||days))get('hourly','/1360000/AsosHourlyInfoService/getWthrDataList',{dataType:'JSON',dataCd:'ASOS',dateCd:'HR',stnIds:asos,startDt:start,startHh:'00',endDt:end.date,endHh:pad(end.h)});
+ if(asos&&days)get('daily','/1360000/AsosDalyInfoService/getWthrDataList',{dataType:'JSON',dataCd:'ASOS',dateCd:'DAY',stnIds:asos,startDt:kst(new Date(now-days*86400000)).date,endDt:kst(new Date(now-86400000)).date});
+ await Promise.all(jobs);const response=reply(result);response.headers.set('Cache-Control','public, max-age='+ (Object.keys(result.diagnostics).length?300:1800));ctx.waitUntil(cache.put(key,response.clone()));return response;
+}
 export default {async fetch(req,env,ctx){const u=new URL(req.url);if(req.method==='OPTIONS')return new Response(null,{headers:headers()});if(req.method!=='GET'||u.pathname!=='/api')return reply({error:'Not found'},404);
  if(!env.DATA_GO_KR_KEY)return reply({error:'DATA_GO_KR_KEY not configured'},503);
  const station=(u.searchParams.get('station')||'').trim(),area=u.searchParams.get('area')||'',lat=Number(u.searchParams.get('lat')),lon=Number(u.searchParams.get('lon'));
  if(!u.searchParams.has('lat')||!u.searchParams.has('lon')||!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180||station.length>40||(area&&!/^\d{10}$/.test(area)))return reply({error:'Invalid parameters'},400);
+ if(u.searchParams.get('history')==='1')return historical(req,u,env,ctx,station);
  const wantWeather=u.searchParams.get('weather')!=='0',wantForecast=u.searchParams.get('forecast')!=='0',region=u.searchParams.get('airRegion')||'';
  if(region&&!REGIONS.includes(region))return reply({error:'Invalid forecast region'},400);
  const wantAirForecast=u.searchParams.get('airForecast')==='1'&&!!region;
  const korea=lat>=32&&lat<=39.5&&lon>=124&&lon<=132, g=korea?grid(lat,lon):null;
  const requestNow=Date.now(), observationHour=kst(new Date(requestNow)),wantSun=korea&&u.searchParams.get('sun')==='1';
- const cacheURL=new URL(u.origin+'/cache');cacheURL.search=new URLSearchParams({station,area,nx:g?.nx??'',ny:g?.ny??'',weather:wantWeather?'1':'0',forecast:wantForecast?'1':'0',airForecast:wantAirForecast?'1':'0',region:wantAirForecast?region:'',weatherHour:wantWeather&&g?observationHour.date+pad(observationHour.h):'',sunDate:wantSun?observationHour.date:'',sunLat:wantSun?sunCoord(lat):'',sunLon:wantSun?sunCoord(lon):'',v:'132'});
+ const cacheURL=new URL(u.origin+'/cache');cacheURL.search=new URLSearchParams({station,area,nx:g?.nx??'',ny:g?.ny??'',weather:wantWeather?'1':'0',forecast:wantForecast?'1':'0',airForecast:wantAirForecast?'1':'0',region:wantAirForecast?region:'',weatherHour:wantWeather&&g?observationHour.date+pad(observationHour.h):'',sunDate:wantSun?observationHour.date:'',sunLat:wantSun?sunCoord(lat):'',sunLon:wantSun?sunCoord(lon):'',v:'135'});
  const cacheKey=new Request(cacheURL.href), cache=caches.default, cached=await cache.match(cacheKey);if(cached)return cached;
  // Optional Cloudflare Rate Limiting binding API_LIMIT (configure before public rollout).
  if(env.API_LIMIT){const lim=await env.API_LIMIT.limit({key:req.headers.get('CF-Connecting-IP')||'unknown'});if(!lim.success)return reply({error:'Rate limit'},429)}
- let result={workerVersion:'0.1.132',errors:[],pollen:{},diagnostics:{}}, jobs=[];
+ let result={workerVersion:'0.1.135',errors:[],pollen:{},diagnostics:{}}, jobs=[];
  if(station)jobs.push((async()=>{try{const a=await upstream(AIR,{stationName:station,dataTerm:'DAILY',returnType:'json',numOfRows:24,ver:'1.3'},env.DATA_GO_KR_KEY);result.air=a[0]||null;if(!result.air){result.errors.push('air');result.diagnostics.air='No matching measurements'}}catch(e){result.errors.push('air');result.diagnostics.air=/^(HTTP \d{3}|API \d{1,4}|Non-JSON response|Invalid API response)$/.test(e?.message)?e.message:'Request failed'}})());
  if(korea&&g.nx>=1&&g.nx<=149&&g.ny>=1&&g.ny<=253){
  if(wantWeather)jobs.push((async()=>{

@@ -15,7 +15,7 @@ globalThis.fetch=async url=>{
 };
 const run=async (lat=37.5791,lon=126.9368,sun=1)=>{const pending=[];const r=await worker.fetch(new Request(`https://worker.test/api?lat=${lat}&lon=${lon}&weather=0&forecast=0&sun=${sun}`),{DATA_GO_KR_KEY:'fixture-secret'},{waitUntil:p=>pending.push(p)});await Promise.all(pending);return {data:await r.json(),ttl:Number(r.headers.get('Cache-Control').split('=')[1])}};
 try{
- let r=await run();assert.deepEqual(r.data.sun,{date:'2026-12-24',sunrise:'07:44',sunset:'17:19',location:'서울',lat:'37.5791',lon:'126.9368'});assert.equal(r.data.workerVersion,'0.1.132');assert.equal(calls[0].dnYn,'Y');assert.equal(calls.length,1);
+ let r=await run();assert.deepEqual(r.data.sun,{date:'2026-12-24',sunrise:'07:44',sunset:'17:19',location:'서울',lat:'37.5791',lon:'126.9368'});assert.equal(r.data.workerVersion,'0.1.135');assert.equal(calls[0].dnYn,'Y');assert.equal(calls.length,1);
  clock+=15*60000;await run();assert.equal(calls.length,1,'independent solar cache outlives weather cache');
  await run(37.5792);assert.equal(calls.length,2,'different coordinate in same weather grid must not use prior cache');
  await run(26.21,127.68);assert.equal(calls.length,2,'overseas bypass');

@@ -37,5 +37,5 @@ assert.doesNotMatch(comparison,/write\(|persist\(|prefs\.(?:airScale|airSource)\
 assert.match(comparison,/section.outerHTML=currentAirCard\(selected\(\)\)/);
 assert.match(a,/function refresh\(\)\{if\(updateLocked\)return;resetCurrentAirComparison\(\)/);
 assert.match(a,/wantKAir=enabled\('air'\)&&!!airKeys.official/);
-assert.match(a,/if\(wantAirForecast\|\|enabled\('air'\)\)tasks.push/);
+assert.match(a,/if\(wantAirForecast\|\|enabled\('air'\)\|\|wantDailyAir.*\)tasks.push/);
 console.log('PASS: temporary scale/source, default preference, missing and stale sources, reset, independent forecast settings, both providers requested');

@@ -14,7 +14,7 @@ globalThis.fetch=async url=>{
 };
 const run=async()=>{const pending=[];const r=await worker.fetch(new Request('https://worker.test/api?lat=37.57&lon=126.93&weather=1&forecast=0'),{DATA_GO_KR_KEY:'fixture-secret'},{waitUntil:p=>pending.push(p)});await Promise.all(pending);return {data:await r.json(),ttl:Number(r.headers.get('Cache-Control').split('=')[1])}};
 try{
- let r=await run();assert.deepEqual(calls,[['20261224','2200']]);assert.equal(r.data.weatherTime,'2026-12-24 22:00');assert.equal(r.ttl,600);assert.equal(r.data.workerVersion,'0.1.132');
+ let r=await run();assert.deepEqual(calls,[['20261224','2200']]);assert.equal(r.data.weatherTime,'2026-12-24 22:00');assert.equal(r.ttl,600);assert.equal(r.data.workerVersion,'0.1.135');
  await run();assert.equal(calls.length,1);
  for(const scenario of ['fallback','error','mismatch','invalid']){
   mode=scenario;entries.clear();calls=[];r=await run();assert.deepEqual(calls,[['20261224','2200'],['20261224','2100']]);assert.equal(r.data.weatherTime,'2026-12-24 21:00');assert.equal(r.data.errors.length,0);assert.equal(r.ttl,120);assert.ok(r.data.diagnostics.weather.attempts.length);
