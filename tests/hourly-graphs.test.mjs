@@ -122,3 +122,11 @@ assert.match(overview,/data-plot-gap="0"/);
 assert.match(app,/graphPointX\(index,Number\(plot.dataset.plotLeft\)/);
 assert.match(app,/Number\(plot.dataset.plotLeft\)\+first\*Number\(plot.dataset.plotWidth\)/);
 console.log('PASS: dedicated current-axis gutter, equal ticks, no data overlaps, scroll anchoring, touch and marker positions in every graph mode');
+
+// Keep each pollutant title visible without splitting the shared horizontal scroll.
+const histPlots=graphMarkup(histAir,'air',300,'overview',detail8,12);
+assert.match(histPlots,/<div class="forecast-graph-scroll"><div class="graph-pm-plots"><div class="graph-pm-title">PM10<\/div><svg[^]*?<\/svg><div class="graph-pm-title">PM2\.5<\/div><svg[^]*?<\/svg><\/div><\/div>/);
+assert.equal((histPlots.match(/class="forecast-graph-scroll"/g)||[]).length,1);
+assert.match(css,/\.graph-pm-plots\{width:max-content;min-width:100%\}/);
+assert.match(css,/\.graph-pm-title\{position:sticky;left:0;width:max-content;padding-left:36px;/);
+console.log('PASS: pollutant titles have sticky positioning in the shared full-width plot wrapper');

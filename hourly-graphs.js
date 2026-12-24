@@ -178,7 +178,7 @@ export function graphMarkup(rows,kind,width,mode,scale,selected=0){
  if(kind==='daily')return '<div class="graph-legend"><span><i class="legend-temp"></i>최고기온</span><span><i class="legend-temp-low"></i>최저기온</span><span><i class="legend-pop"></i>최대 강수 확률</span></div><div class="forecast-graph-scroll">'+dailyWeatherPlot(rows,width,selected)+'</div>'+readout;
  if(kind==='weather')return '<div class="graph-legend"><span><i class="legend-temp"></i>기온</span><span><i class="legend-pop"></i>강수 확률</span></div><div class="forecast-graph-scroll">'+weatherPlot(rows,width,detail,selected)+'</div>'+readout;
  const legend='<div class="graph-legend graph-grade-legend" aria-label="미세먼지 등급">'+scale.labels.map((label,i)=>'<span><i style="background:var(--'+scale.colors[i]+')"></i>'+esc(label)+'</span>').join('')+'</div>';
- return legend+'<div class="forecast-graph-scroll"><div class="graph-pm-title">PM10</div>'+airPlot(rows,'a',width,scale,selected)+'<div class="graph-pm-title">PM2.5</div>'+airPlot(rows,'b',width,scale,selected)+'</div>'+readout;
+ return legend+'<div class="forecast-graph-scroll"><div class="graph-pm-plots"><div class="graph-pm-title">PM10</div>'+airPlot(rows,'a',width,scale,selected)+'<div class="graph-pm-title">PM2.5</div>'+airPlot(rows,'b',width,scale,selected)+'</div></div>'+readout;
 }
 export function graphIndexAt(clientX,rect,viewWidth,left,plotWidth,count=24,split=-1,gap=0){
  if(!rect||!(rect.width>0)||!(plotWidth>0)||!(count>0))return null;
