@@ -1,5 +1,5 @@
 const DEFAULT_PROXY='https://aircast-api.csam-na.workers.dev';
-const VERSION='0.1.104', $=id=>document.getElementById(id), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const VERSION='0.1.105', $=id=>document.getElementById(id), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const defaults=[{id:'seoul',name:'서울 서대문구',lat:37.5791,lon:126.9368,station:'서대문구',area:'1100000000'},{id:'busan',name:'부산',lat:35.1796,lon:129.0756,station:'',area:'2600000000'},{id:'jeju',name:'제주',lat:33.4996,lon:126.5312,station:'',area:'5000000000'}];
 const catalog={weather:'현재 날씨',air:'미세먼지',hourly:'시간별 날씨',pollen:'꽃가루',week:'주간 날씨',sun:'일출·일몰'};
 function read(key,fallback){try{return JSON.parse(localStorage.getItem('aircast:'+key))??fallback}catch{return fallback}}
@@ -15,7 +15,8 @@ mq.addEventListener('change',theme);theme();
 function n(x){return x===null||x===undefined||String(x).trim()===''||String(x)==='-'?null:Number.isFinite(Number(x))?Number(x):null}
 const fmt=(x,d=0)=>n(x)===null?'–':Number(n(x).toFixed(d))===0?(0).toFixed(d):n(x).toFixed(d);const hour=s=>s?.split('T')[1]?.slice(0,5)||'–';
 const hourDate=t=>/^\d{4}-\d{2}-\d{2}T/.test(t||'')?t.slice(5,10).replace('-','/'):'–';
-const hourHead=(t,prev)=>'<div class="hour'+(!prev||t.slice(0,10)!==prev.slice(0,10)?' day-start':'')+'"><span class="hour-date">'+esc(hourDate(t))+'</span><span class="hour-time">'+esc(hour(t))+'</span>';
+const hourPalette=t=>{const day=Date.parse(t.slice(0,10)+'T00:00:00Z');return Number.isFinite(day)?((Math.floor(day/86400000)%3)+3)%3:0};
+const hourHead=(t,prev)=>'<div class="hour date-color-'+hourPalette(t)+(!prev||t.slice(0,10)!==prev.slice(0,10)?' day-start':'')+'"><span class="hour-date">'+esc(hourDate(t))+'</span><span class="hour-time">'+esc(hour(t))+'</span>';
 const stamp=s=>s?esc(String(s).replace('T',' ').slice(0,16)):'–';
 function wx(c){c=n(c);if(c===null)return ['·','정보 없음'];if(c===0)return ['☀️','맑음'];if(c<=2)return ['🌤️','구름 조금'];if(c===3)return ['☁️','흐림'];if(c<=48)return ['🌫️','안개'];if(c<=57)return ['🌦️','이슬비'];if(c<=67)return ['🌧️','비'];if(c<=77)return ['❄️','눈'];if(c<=82)return ['🌧️','소나기'];if(c<=86)return ['🌨️','눈 소나기'];return ['⛈️','뇌우']}
 function level(value,small){let v=n(value);if(v===null||v<0)return [-1,'미제공',''];let b=small?[15,35,75]:[30,80,150];let i=b.findIndex(k=>v<=k);if(i<0)i=3;return [i,['좋음','보통','나쁨','매우 나쁨'][i],['good','fair','bad','very'][i]]}
