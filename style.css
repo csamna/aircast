@@ -250,3 +250,8 @@ footer details>div{margin-top:6px}
 .graph-readout strong,.graph-readout b{color:var(--ink)}.graph-readout small{font-size:10px}.graph-readout span{white-space:normal}
 :root[data-theme=dark]{--forecast-temp:#f1ad63;--forecast-rain:#91c5f0}
 @media(max-width:400px){.hourly-heading{gap:5px}.hourly-view-switch button{padding:5px 6px}.hourly-forecast-card h2{gap:5px}.graph-readout{gap:3px 8px;font-size:11px}}
+/* Daily high/low lines share the temperature axis; rain keeps its own axis. */
+.graph-temperature-low{stroke:var(--forecast-low,#28749b);stroke-width:2.3;stroke-linejoin:round;stroke-linecap:round;fill:none}
+.graph-dot.graph-temperature-low{fill:var(--forecast-low,#28749b)}
+.legend-temp-low{background:var(--forecast-low,#28749b)}
+:root[data-theme=dark]{--forecast-low:#73b9da}

@@ -11,7 +11,7 @@ const shortDate=t=>t.slice(5,10).replace('-','/');
 const hourLabel=t=>t.slice(11,13)+'시';
 const round=v=>Number(v.toFixed(1));
 const unitValue=(v,unit)=>v===null?'미제공':round(v)+unit;
-export const hourlyModes={hourly:[['card','카드'],['overview','전체'],['detail','상세']],airHourly:[['card','카드'],['overview','그래프']]};
+export const hourlyModes={hourly:[['card','카드'],['overview','전체'],['detail','상세']],airHourly:[['card','카드'],['overview','그래프']],week:[['card','카드'],['overview','그래프']]};
 export function restoreHourlyModes(saved){
  return Object.fromEntries(Object.entries(hourlyModes).map(([id,modes])=>[id,modes.some(([key])=>key===saved?.[id])?saved[id]:'card']));
 }
@@ -26,6 +26,23 @@ export function hourlyTimeline(rows,kind){
   return {t,a:pm(r?.a),b:pm(r?.b)};
  });
 }
+// Daily cards and the graph share the same provider and forecast dates.
+export function dailyTimeline(rows){
+ const byDate=new Map();
+ for(const r of rows||[]){const t=typeof r?.d==='string'?timeKey(r.d+'T00:00'):NaN;if(Number.isFinite(t)&&!byDate.has(t))byDate.set(t,r)}
+ if(!byDate.size)return [];
+ const start=Math.min(...byDate.keys()),end=Math.max(...byDate.keys()),day=24*hourMS;
+ return Array.from({length:Math.min(7,Math.round((end-start)/day)+1)},(_,i)=>{
+  const t=slotTime(start+i*day),r=byDate.get(start+i*day);
+  return {t,min:temp(r?.min),max:temp(r?.max),pop:pop(r?.pop),icon:r?.icon||'·',state:r?.state||'미제공'};
+ });
+}
+export function maxProbability(values){
+ const valid=(values||[]).map(pop).filter(v=>v!==null);
+ return valid.length?Math.max(...valid):null;
+}
+const weekday=t=>new Intl.DateTimeFormat('ko-KR',{weekday:'short',timeZone:'UTC'}).format(new Date(t.slice(0,10)+'T00:00:00Z'));
+const dailyLabel=t=>shortDate(t)+' ('+weekday(t)+')';
 // No smoothing or interpolation: a missing hour breaks the line.
 export function lineSegments(rows,key,x,y){
  const segments=[];let points=[];
@@ -59,8 +76,8 @@ function geometry(width,detail,weather){
  const left=36,right=weather?36:13,top=weather?48:14,bottom=weather?174:124,height=bottom+42,pw=full-left-right,step=pw/24;
  return {w:full,left,right,top,bottom,height,pw,step,x:i=>left+(i+.5)*step,edge:i=>left+i*step};
 }
-function chartStart(g,name,selected,rows){
- const r=rows[selected]||rows[0];return '<svg class="forecast-plot" data-hour-plot data-plot-left="'+g.left+'" data-plot-width="'+g.pw+'" data-plot-size="'+g.w+'" viewBox="0 0 '+g.w+' '+g.height+'" width="'+g.w+'" height="'+g.height+'" tabindex="0" role="slider" aria-label="'+esc(name)+' · 시간 선택" aria-orientation="horizontal" aria-valuemin="0" aria-valuemax="23" aria-valuenow="'+selected+'" aria-valuetext="'+esc(shortDate(r.t)+' '+hourLabel(r.t))+'">';
+function chartStart(g,name,selected,rows,daily=false){
+ const r=rows[selected]||rows[0];return '<svg class="forecast-plot" data-hour-plot data-plot-left="'+g.left+'" data-plot-width="'+g.pw+'" data-plot-size="'+g.w+'" viewBox="0 0 '+g.w+' '+g.height+'" width="'+g.w+'" height="'+g.height+'" tabindex="0" role="slider" aria-label="'+esc(name)+' · '+(daily?'날짜':'시간')+' 선택" aria-orientation="horizontal" aria-valuemin="0" aria-valuemax="'+(rows.length-1)+'" aria-valuenow="'+selected+'" aria-valuetext="'+esc(daily?dailyLabel(r.t):shortDate(r.t)+' '+hourLabel(r.t))+'">';
 }
 function plotTicks(g,range,withPop=false){
  let out='';const count=Math.round((range.max-range.min)/range.step);
@@ -81,14 +98,14 @@ function lineMarkup(rows,key,g,y,cls){
 }
 const marker=(g,selected)=>line(g.x(selected),g.top,g.x(selected),g.bottom,'graph-marker',' data-hour-marker');
 function weatherTone(state){return /눈/.test(state)?'snow':/뇌우|비|소나기|이슬비/.test(state)?'rain':/맑음/.test(state)?'sun':/구름 조금/.test(state)?'partly':/흐림|안개/.test(state)?'cloud':'unknown'}
-function weatherStrip(g,rows,detail){
+function weatherStrip(g,rows,detail,daily=false){
  const runs=detail?rows.map((r,i)=>({start:i,end:i+1,state:r.state,icon:r.icon})):weatherRuns(rows);
  return runs.map((r,i)=>{
   const start=g.edge(r.start),width=(r.end-r.start)*g.step,center=start+width/2,tone=weatherTone(r.state);
   // The interval band and boundary preserve every short-lived change. Alternate compact
   // weather icons vertically so adjacent one-hour changes do not overlap.
   const compact=!detail&&width<19,y=compact?12+(i%2)*15:20,fs=detail?19:compact?12:16;
-  return '<g><title>'+esc(rows[r.start].t.replace('T',' ')+' '+r.state)+'</title>'+rect(start+.3,32,Math.max(.5,width-.6),8,'weather-run weather-'+tone)+txt(center,y,r.icon,'weather-symbol','middle',attr('font-size',fs))+'</g>';
+  return '<g><title>'+esc((daily?dailyLabel(rows[r.start].t):rows[r.start].t.replace('T',' '))+' '+r.state)+'</title>'+rect(start+.3,32,Math.max(.5,width-.6),8,'weather-run weather-'+tone)+txt(center,y,r.icon,'weather-symbol','middle',attr('font-size',fs))+'</g>';
  }).join('');
 }
 export function weatherPlot(rows,width,detail=false,selected=0){
@@ -98,6 +115,20 @@ export function weatherPlot(rows,width,detail=false,selected=0){
  out+=rows.map((r,i)=>r.pop===null?'':rect(g.x(i)-g.step*.36,g.bottom-r.pop/100*(g.bottom-g.top),g.step*.72,r.pop/100*(g.bottom-g.top),'graph-rain')).join('');
  out+=lineMarkup(rows,'temp',g,y,'graph-temperature')+timeTicks(g,rows,detail)+marker(g,selected)+'</svg>';
  return out;
+}
+export function dailyWeatherPlot(rows,width,selected=0){
+ const w=Math.max(220,Math.floor(width||320),rows.length*64+72),left=36,right=36,top=48,bottom=174,height=216,pw=w-left-right,step=pw/rows.length;
+ const g={w,left,right,top,bottom,height,pw,step,x:i=>left+(i+.5)*step,edge:i=>left+i*step};
+ const range=tempRange(rows.flatMap(r=>[{temp:r.min},{temp:r.max}])),y=v=>g.bottom-(v-range.min)/(range.max-range.min)*(g.bottom-g.top);
+ let out=chartStart(g,'일별 날씨',selected,rows,true)+weatherStrip(g,rows,true,true);
+ out+=rect(g.left,g.top,g.pw,g.bottom-g.top,'graph-plot-bg')+plotTicks(g,range,true)+txt(g.left-6,g.top-6,'°C','graph-unit temp-tick','end')+txt(g.left+g.pw+5,g.top-6,'%','graph-unit pop-tick','start');
+ out+=rows.map((r,i)=>r.pop===null?'':rect(g.x(i)-g.step*.29,g.bottom-r.pop/100*(g.bottom-g.top),g.step*.58,r.pop/100*(g.bottom-g.top),'graph-rain')).join('');
+ for(const [key,cls] of [['max','graph-temperature'],['min','graph-temperature-low']]){
+  out+=lineMarkup(rows,key,g,y,cls);
+  out+=rows.map((r,i)=>r[key]===null?'':'<circle class="'+cls+' graph-dot" cx="'+round(g.x(i))+'" cy="'+round(y(r[key]))+'" r="2.6"/>').join('');
+ }
+ for(let i=0;i<rows.length;i++)out+=line(g.x(i),g.bottom,g.x(i),g.bottom+4,'graph-axis')+txt(g.x(i),g.bottom+16,shortDate(rows[i].t),'graph-tick')+txt(g.x(i),g.bottom+30,weekday(rows[i].t),'graph-date');
+ return out+line(g.left,g.bottom,g.left+g.pw,g.bottom,'graph-axis')+marker(g,selected)+'</svg>';
 }
 export function airPlot(rows,key,width,scale,selected=0){
  const g=geometry(width,false,false),bounds=key==='a'?scale.pm10:scale.pm25,range=pollutantRange(rows,key,bounds),y=v=>g.bottom-v/range.max*(g.bottom-g.top);
@@ -113,6 +144,7 @@ export function airPlot(rows,key,width,scale,selected=0){
 function grade(v,bounds,scale){if(v===null)return {label:'미제공',color:''};const i=bounds.findIndex(b=>v<=b),j=i===-1?bounds.length:i;return {label:scale.labels[j],color:scale.colors[j]}}
 export function graphReadout(rows,index,kind,scale){
  const r=rows[index];if(!r)return '';
+ if(kind==='daily')return '<strong>'+esc(dailyLabel(r.t))+'</strong><span>'+esc(r.icon+' '+r.state)+'</span><span>최고 <b>'+esc(unitValue(r.max,'°'))+'</b></span><span>최저 <b>'+esc(unitValue(r.min,'°'))+'</b></span><span>최대 강수 확률 <b>'+esc(unitValue(r.pop,'%'))+'</b></span>';
  const time='<strong>'+esc(shortDate(r.t)+' '+hourLabel(r.t))+'</strong>';
  if(kind==='weather')return time+'<span>'+esc(r.icon+' '+r.state)+'</span><span>기온 <b>'+esc(unitValue(r.temp,'°'))+'</b></span><span>강수 <b>'+esc(unitValue(r.pop,'%'))+'</b></span>';
  return time+[['PM10','a',scale.pm10],['PM2.5','b',scale.pm25]].map(([label,key,bounds])=>{
@@ -120,14 +152,15 @@ export function graphReadout(rows,index,kind,scale){
  }).join('');
 }
 export function graphMarkup(rows,kind,width,mode,scale,selected=0){
- if(!rows.length)return '<div class="empty">시간별 예보 없음</div>';
+ if(!rows.length)return '<div class="empty">'+(kind==='daily'?'일별':'시간별')+' 예보 없음</div>';
  const detail=mode==='detail',readout='<div class="graph-readout" data-graph-readout aria-live="polite">'+graphReadout(rows,selected,kind,scale)+'</div>';
+ if(kind==='daily')return '<div class="graph-legend"><span><i class="legend-temp"></i>최고기온</span><span><i class="legend-temp-low"></i>최저기온</span><span><i class="legend-pop"></i>최대 강수 확률</span></div><div class="forecast-graph-scroll">'+dailyWeatherPlot(rows,width,selected)+'</div>'+readout;
  if(kind==='weather')return '<div class="graph-legend"><span><i class="legend-temp"></i>기온</span><span><i class="legend-pop"></i>강수 확률</span></div><div class="forecast-graph-scroll">'+weatherPlot(rows,width,detail,selected)+'</div>'+readout;
  const legend='<div class="graph-legend graph-grade-legend" aria-label="미세먼지 등급">'+scale.labels.map((label,i)=>'<span><i style="background:var(--'+scale.colors[i]+')"></i>'+esc(label)+'</span>').join('')+'</div>';
  return legend+'<div class="forecast-graph-scroll"><div class="graph-pm-title">PM10</div>'+airPlot(rows,'a',width,scale,selected)+'<div class="graph-pm-title">PM2.5</div>'+airPlot(rows,'b',width,scale,selected)+'</div>'+readout;
 }
-export function graphIndexAt(clientX,rect,viewWidth,left,plotWidth){
- if(!rect||!(rect.width>0)||!(plotWidth>0))return null;
+export function graphIndexAt(clientX,rect,viewWidth,left,plotWidth,count=24){
+ if(!rect||!(rect.width>0)||!(plotWidth>0)||!(count>0))return null;
  const x=(clientX-rect.left)*viewWidth/rect.width;if(x<left||x>left+plotWidth)return null;
- return Math.min(23,Math.max(0,Math.floor((x-left)/plotWidth*24)));
+ return Math.min(count-1,Math.max(0,Math.floor((x-left)/plotWidth*count)));
 }
