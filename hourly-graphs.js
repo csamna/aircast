@@ -122,7 +122,9 @@ export function dailyWeatherPlot(rows,width,selected=0){
  const range=tempRange(rows.flatMap(r=>[{temp:r.min},{temp:r.max}])),y=v=>g.bottom-(v-range.min)/(range.max-range.min)*(g.bottom-g.top);
  let out=chartStart(g,'일별 날씨',selected,rows,true)+weatherStrip(g,rows,true,true);
  out+=rect(g.left,g.top,g.pw,g.bottom-g.top,'graph-plot-bg')+plotTicks(g,range,true)+txt(g.left-6,g.top-6,'°C','graph-unit temp-tick','end')+txt(g.left+g.pw+5,g.top-6,'%','graph-unit pop-tick','start');
- out+=rows.map((r,i)=>r.pop===null?'':rect(g.x(i)-g.step*.29,g.bottom-r.pop/100*(g.bottom-g.top),g.step*.58,r.pop/100*(g.bottom-g.top),'graph-rain')).join('');
+ // Daily precipitation is a secondary indicator, not a full-width column.
+ const rainWidth=Math.min(16,g.step*.32);
+ out+=rows.map((r,i)=>r.pop===null?'':rect(g.x(i)-rainWidth/2,g.bottom-r.pop/100*(g.bottom-g.top),rainWidth,r.pop/100*(g.bottom-g.top),'graph-rain')).join('');
  for(const [key,cls] of [['max','graph-temperature'],['min','graph-temperature-low']]){
   out+=lineMarkup(rows,key,g,y,cls);
   out+=rows.map((r,i)=>r[key]===null?'':'<circle class="'+cls+' graph-dot" cx="'+round(g.x(i))+'" cy="'+round(y(r[key]))+'" r="2.6"/>').join('');

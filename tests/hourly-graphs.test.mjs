@@ -74,3 +74,12 @@ assert.match(app,/else if\(prefs.weekSource!=='official'\)\{\(hr.time/);
 assert.match(app,/model.rows.length-1/);
 assert.match(css,/\.graph-temperature-low\{/);
 console.log('PASS: daily weather dates/icons, shared temperature axis, rain maximum/missing values, gap preservation, 7-day scroll and click mapping, independent remembered mode, source isolation');
+
+for(const width of [300,600,1200,1800]){
+ const plot=dailyWeatherPlot(days,width,3);
+ const bars=[...plot.matchAll(/<rect class="graph-rain" x="([\d.]+)" y="([\d.]+)" width="([\d.]+)" height="([\d.]+)"/g)];
+ assert.equal(bars.length,3);
+ for(const bar of bars)assert.equal(Number(bar[3]),16);
+ assert.equal(Number(bars[2][4]),126,'100% precipitation still uses full plot height');
+}
+console.log('PASS: daily rain bars remain narrow at all viewport widths; percent scale unchanged');
