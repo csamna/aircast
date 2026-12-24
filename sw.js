@@ -63,7 +63,12 @@ async function initialRelease(){
   await stage(release);
   await putState({current:release,previous:null});
 }
-self.addEventListener('install',event=>event.waitUntil(initialRelease()));
+// A worker-code migration must take control even if legacy AirCast tabs remain open.
+// initialRelease preserves any active release pointer; activating a worker is NOT an app update.
+self.addEventListener('install',event=>event.waitUntil((async()=>{
+  await initialRelease();
+  await self.skipWaiting();
+})()));
 self.addEventListener('activate',event=>event.waitUntil(self.clients.claim()));
 async function activeResponse(request,file,state){
   const c=await caches.open(cacheName(state.current.version));
