@@ -32,7 +32,7 @@ assert.equal(levels.level(56,true,'detail8')[1],'매우 나쁨');
 assert.equal(levels.level(56,true)[1],'나쁨');
 assert.equal(levels.airScale('detail8').labels.length,8);
 assert.equal(ctx.prefs.airScale,'kr4');
-const comparison=a.slice(a.indexOf('let currentAirScale=null'),a.indexOf('function render(){'));
+const comparison=a.slice(a.indexOf('let currentAirScale=null'),a.indexOf('// The two hourly cards'));
 assert.doesNotMatch(comparison,/write\(|persist\(|prefs\.(?:airScale|airSource)\s*=(?!=)/);
 assert.match(comparison,/section.outerHTML=currentAirCard\(selected\(\)\)/);
 assert.match(a,/function refresh\(\)\{if\(updateLocked\)return;resetCurrentAirComparison\(\)/);

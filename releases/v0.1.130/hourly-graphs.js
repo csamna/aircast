@@ -1,0 +1,133 @@
+// Hourly chart helpers. Input times are the same local-hour strings as existing forecast cards.
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num=v=>v===null||v===undefined||String(v).trim()===''||!Number.isFinite(Number(v))?null:Number(v);
+const pm=v=>{const a=num(v);return a!==null&&a>=0?a:null};
+const temp=v=>{const a=num(v);return a!==null&&a>-80&&a<70?a:null};
+const pop=v=>{const a=num(v);return a!==null&&a>=0&&a<=100?a:null};
+const hourMS=3600000;
+const timeKey=t=>typeof t==='string'&&/^\d{4}-\d{2}-\d{2}T\d{2}:00/.test(t)?Date.parse(t.slice(0,16)+':00Z'):NaN;
+const slotTime=t=>new Date(t).toISOString().slice(0,16);
+const shortDate=t=>t.slice(5,10).replace('-','/');
+const hourLabel=t=>t.slice(11,13)+'시';
+const round=v=>Number(v.toFixed(1));
+const unitValue=(v,unit)=>v===null?'미제공':round(v)+unit;
+export const hourlyModes={hourly:[['card','카드'],['overview','전체'],['detail','상세']],airHourly:[['card','카드'],['overview','그래프']]};
+export function restoreHourlyModes(saved){
+ return Object.fromEntries(Object.entries(hourlyModes).map(([id,modes])=>[id,modes.some(([key])=>key===saved?.[id])?saved[id]:'card']));
+}
+export function hourlyTimeline(rows,kind){
+ const byTime=new Map();
+ for(const r of rows||[]){const key=timeKey(r?.t);if(!Number.isFinite(key)||byTime.has(key))continue;byTime.set(key,r)}
+ if(!byTime.size)return [];
+ const start=Math.min(...byTime.keys());
+ return Array.from({length:24},(_,i)=>{
+  const t=slotTime(start+i*hourMS),r=byTime.get(start+i*hourMS);
+  if(kind==='weather')return {t,temp:temp(r?.temp),pop:pop(r?.pop),icon:r?.icon||'·',state:r?.state||'미제공'};
+  return {t,a:pm(r?.a),b:pm(r?.b)};
+ });
+}
+// No smoothing or interpolation: a missing hour breaks the line.
+export function lineSegments(rows,key,x,y){
+ const segments=[];let points=[];
+ for(let i=0;i<rows.length;i++){const v=rows[i][key];if(v===null){if(points.length)segments.push(points);points=[]}else points.push([round(x(i)),round(y(v))])}
+ if(points.length)segments.push(points);
+ return segments;
+}
+export function weatherRuns(rows){
+ const runs=[];for(let i=0;i<rows.length;i++){const r=rows[i],last=runs.at(-1);if(last&&last.state===r.state&&last.icon===r.icon)last.end=i+1;else runs.push({start:i,end:i+1,state:r.state,icon:r.icon})}return runs;
+}
+const niceStep=v=>{const base=10**Math.floor(Math.log10(Math.max(v,0.01)));return ([1,2,2.5,5,10].find(n=>n*base>=v)||10)*base};
+function tempRange(rows){
+ const vals=rows.map(r=>r.temp).filter(v=>v!==null);
+ if(!vals.length)return {min:0,max:10,step:2.5};
+ const lo=Math.min(...vals),hi=Math.max(...vals),step=niceStep(Math.max(hi-lo,4)/4),min=Math.floor(lo/step)*step,max=Math.max(min+step*4,Math.ceil(hi/step)*step);
+ return {min,max,step};
+}
+export function pollutantRange(rows,key,bounds){
+ const vals=rows.map(r=>r[key]).filter(v=>v!==null);
+ const peak=Math.max(0,...vals),next=bounds.find(v=>v>peak);
+ // Include at least the first two grades and one threshold above the highest forecast if possible.
+ const top=Math.max(bounds[1]||bounds[0]||10,next??peak*1.15,peak*1.05);
+ const step=niceStep(top/4);return {min:0,max:Math.ceil(top/step)*step,step};
+}
+const attr=(name,value)=>' '+name+'="'+esc(value)+'"';
+const line=(x1,y1,x2,y2,cls,extra='')=>'<line class="'+cls+'" x1="'+round(x1)+'" y1="'+round(y1)+'" x2="'+round(x2)+'" y2="'+round(y2)+'"'+extra+'/>';
+const txt=(x,y,value,cls,anchor='middle',extra='')=>'<text class="'+cls+'" x="'+round(x)+'" y="'+round(y)+'" text-anchor="'+anchor+'"'+extra+'>'+esc(value)+'</text>';
+const rect=(x,y,w,h,cls,extra='')=>'<rect class="'+cls+'" x="'+round(x)+'" y="'+round(y)+'" width="'+round(Math.max(0,w))+'" height="'+round(Math.max(0,h))+'"'+extra+'/>';
+function geometry(width,detail,weather){
+ const w=Math.max(220,Math.floor(width||320)),full=detail?Math.max(w,24*42+84):w;
+ const left=36,right=weather?36:13,top=weather?48:14,bottom=weather?174:124,height=bottom+42,pw=full-left-right,step=pw/24;
+ return {w:full,left,right,top,bottom,height,pw,step,x:i=>left+(i+.5)*step,edge:i=>left+i*step};
+}
+function chartStart(g,name,selected,rows){
+ const r=rows[selected]||rows[0];return '<svg class="forecast-plot" data-hour-plot data-plot-left="'+g.left+'" data-plot-width="'+g.pw+'" data-plot-size="'+g.w+'" viewBox="0 0 '+g.w+' '+g.height+'" width="'+g.w+'" height="'+g.height+'" tabindex="0" role="slider" aria-label="'+esc(name)+' · 시간 선택" aria-orientation="horizontal" aria-valuemin="0" aria-valuemax="23" aria-valuenow="'+selected+'" aria-valuetext="'+esc(shortDate(r.t)+' '+hourLabel(r.t))+'">';
+}
+function plotTicks(g,range,withPop=false){
+ let out='';const count=Math.round((range.max-range.min)/range.step);
+ for(let i=0;i<=count;i++){const v=range.min+i*range.step,y=g.bottom-(v-range.min)/(range.max-range.min)*(g.bottom-g.top);out+=line(g.left,y,g.left+g.pw,y,'graph-grid')+txt(g.left-5,y+3.5,round(v),'graph-tick','end')}
+ if(withPop)for(let p=0;p<=100;p+=25){const y=g.bottom-p/100*(g.bottom-g.top);out+=txt(g.left+g.pw+5,y+3.5,p,'graph-tick pop-tick','start')}
+ return out;
+}
+function timeTicks(g,rows,detail){
+ let out='';const interval=detail?1:3;
+ for(let i=0;i<24;i++){const r=rows[i],newDay=i===0||r.t.slice(0,10)!==rows[i-1].t.slice(0,10);
+  if(newDay){if(i)out+=line(g.edge(i),g.top,g.edge(i),g.bottom,'graph-date-line');out+=g.left+g.pw-g.edge(i)<34?txt(g.left+g.pw,g.bottom+33,shortDate(r.t),'graph-date','end'):txt(g.edge(i)+2,g.bottom+33,shortDate(r.t),'graph-date','start')}
+  if(i%interval===0){out+=line(g.x(i),g.bottom,g.x(i),g.bottom+4,'graph-axis')+txt(g.x(i),g.bottom+16,detail?hourLabel(r.t):r.t.slice(11,13),'graph-tick')}
+ }
+ return out+line(g.left,g.bottom,g.left+g.pw,g.bottom,'graph-axis');
+}
+function lineMarkup(rows,key,g,y,cls){
+ return lineSegments(rows,key,g.x,y).map(seg=>seg.length===1?'<circle class="'+cls+' graph-dot" cx="'+seg[0][0]+'" cy="'+seg[0][1]+'" r="2.6"/>':'<polyline class="'+cls+'" points="'+seg.map(([x,y])=>x+','+y).join(' ')+'"/>').join('');
+}
+const marker=(g,selected)=>line(g.x(selected),g.top,g.x(selected),g.bottom,'graph-marker',' data-hour-marker');
+function weatherTone(state){return /눈/.test(state)?'snow':/뇌우|비|소나기|이슬비/.test(state)?'rain':/맑음/.test(state)?'sun':/구름 조금/.test(state)?'partly':/흐림|안개/.test(state)?'cloud':'unknown'}
+function weatherStrip(g,rows,detail){
+ const runs=detail?rows.map((r,i)=>({start:i,end:i+1,state:r.state,icon:r.icon})):weatherRuns(rows);
+ return runs.map((r,i)=>{
+  const start=g.edge(r.start),width=(r.end-r.start)*g.step,center=start+width/2,tone=weatherTone(r.state);
+  // The interval band and boundary preserve every short-lived change. Alternate compact
+  // weather icons vertically so adjacent one-hour changes do not overlap.
+  const compact=!detail&&width<19,y=compact?12+(i%2)*15:20,fs=detail?19:compact?12:16;
+  return '<g><title>'+esc(rows[r.start].t.replace('T',' ')+' '+r.state)+'</title>'+rect(start+.3,32,Math.max(.5,width-.6),8,'weather-run weather-'+tone)+txt(center,y,r.icon,'weather-symbol','middle',attr('font-size',fs))+'</g>';
+ }).join('');
+}
+export function weatherPlot(rows,width,detail=false,selected=0){
+ const g=geometry(width,detail,true),range=tempRange(rows),y=v=>g.bottom-(v-range.min)/(range.max-range.min)*(g.bottom-g.top);
+ let out=chartStart(g,'시간별 날씨',selected,rows)+weatherStrip(g,rows,detail);
+ out+=rect(g.left,g.top,g.pw,g.bottom-g.top,'graph-plot-bg')+plotTicks(g,range,true)+txt(g.left-6,g.top-6,'°C','graph-unit temp-tick','end')+txt(g.left+g.pw+5,g.top-6,'%','graph-unit pop-tick','start');
+ out+=rows.map((r,i)=>r.pop===null?'':rect(g.x(i)-g.step*.36,g.bottom-r.pop/100*(g.bottom-g.top),g.step*.72,r.pop/100*(g.bottom-g.top),'graph-rain')).join('');
+ out+=lineMarkup(rows,'temp',g,y,'graph-temperature')+timeTicks(g,rows,detail)+marker(g,selected)+'</svg>';
+ return out;
+}
+export function airPlot(rows,key,width,scale,selected=0){
+ const g=geometry(width,false,false),bounds=key==='a'?scale.pm10:scale.pm25,range=pollutantRange(rows,key,bounds),y=v=>g.bottom-v/range.max*(g.bottom-g.top);
+ let out=chartStart(g,key==='a'?'PM10':'PM2.5',selected,rows);
+ for(let i=0;i<scale.colors.length;i++){
+  const lo=i===0?0:bounds[i-1],hi=Math.min(range.max,bounds[i]??range.max);if(hi<=lo)continue;
+  out+=rect(g.left,y(hi),g.pw,y(lo)-y(hi),'graph-band',attr('style','fill:var(--'+scale.colors[i]+')'));
+  if(i>0)out+=line(g.left,y(lo),g.left+g.pw,y(lo),'graph-threshold');
+ }
+ out+=plotTicks(g,range)+txt(g.left-5,g.top-5,'㎍/㎥','graph-unit','end')+lineMarkup(rows,key,g,y,'graph-pm')+timeTicks(g,rows,false)+marker(g,selected)+'</svg>';
+ return out;
+}
+function grade(v,bounds,scale){if(v===null)return {label:'미제공',color:''};const i=bounds.findIndex(b=>v<=b),j=i===-1?bounds.length:i;return {label:scale.labels[j],color:scale.colors[j]}}
+export function graphReadout(rows,index,kind,scale){
+ const r=rows[index];if(!r)return '';
+ const time='<strong>'+esc(shortDate(r.t)+' '+hourLabel(r.t))+'</strong>';
+ if(kind==='weather')return time+'<span>'+esc(r.icon+' '+r.state)+'</span><span>기온 <b>'+esc(unitValue(r.temp,'°'))+'</b></span><span>강수 <b>'+esc(unitValue(r.pop,'%'))+'</b></span>';
+ return time+[['PM10','a',scale.pm10],['PM2.5','b',scale.pm25]].map(([label,key,bounds])=>{
+  const g=grade(r[key],bounds,scale);return '<span>'+label+' <b class="'+g.color+'">'+esc(unitValue(r[key],' ㎍/㎥'))+'</b> <small class="'+g.color+'">'+esc(g.label)+'</small></span>';
+ }).join('');
+}
+export function graphMarkup(rows,kind,width,mode,scale,selected=0){
+ if(!rows.length)return '<div class="empty">시간별 예보 없음</div>';
+ const detail=mode==='detail',readout='<div class="graph-readout" data-graph-readout aria-live="polite">'+graphReadout(rows,selected,kind,scale)+'</div>';
+ if(kind==='weather')return '<div class="graph-legend"><span><i class="legend-temp"></i>기온</span><span><i class="legend-pop"></i>강수 확률</span></div><div class="forecast-graph-scroll">'+weatherPlot(rows,width,detail,selected)+'</div>'+readout;
+ const legend='<div class="graph-legend graph-grade-legend" aria-label="미세먼지 등급">'+scale.labels.map((label,i)=>'<span><i style="background:var(--'+scale.colors[i]+')"></i>'+esc(label)+'</span>').join('')+'</div>';
+ return legend+'<div class="forecast-graph-scroll"><div class="graph-pm-title">PM10</div>'+airPlot(rows,'a',width,scale,selected)+'<div class="graph-pm-title">PM2.5</div>'+airPlot(rows,'b',width,scale,selected)+'</div>'+readout;
+}
+export function graphIndexAt(clientX,rect,viewWidth,left,plotWidth){
+ if(!rect||!(rect.width>0)||!(plotWidth>0))return null;
+ const x=(clientX-rect.left)*viewWidth/rect.width;if(x<left||x>left+plotWidth)return null;
+ return Math.min(23,Math.max(0,Math.floor((x-left)/plotWidth*24)));
+}

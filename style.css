@@ -206,3 +206,44 @@ footer details>div{margin-top:6px}
 #settings .settings-pm-label{display:inline-block;min-width:39px;color:var(--ink);font-size:11px;font-weight:600}
 #settings .settings-guide-note{margin:6px 0 0;color:var(--muted);font-size:11px}
 @media(max-width:420px){#settings .settings-guide-list>div{grid-template-columns:1fr;gap:2px;padding:7px 0}}
+
+/* Hourly forecast graphs: compact segmented modes, one shared time axis per plot. */
+.hourly-forecast-card h2{flex-wrap:wrap;gap:6px}
+.hourly-heading{display:flex;align-items:center;gap:8px;flex-wrap:wrap;min-width:0}
+.hourly-view-switch{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--bg);font-weight:650}
+.hourly-view-switch button{font-size:11px;line-height:1.3;padding:6px 8px;color:var(--muted);white-space:nowrap;min-height:29px}
+.hourly-view-switch button+button{border-left:1px solid var(--line)}
+.hourly-view-switch button[aria-pressed=true]{background:var(--accent);color:var(--surface);font-weight:750}
+:root[data-theme=dark] .hourly-view-switch button[aria-pressed=true]{color:#102625}
+.hourly-view-switch button:focus-visible{outline-offset:-2px}
+.hourly-graph-host,.hourly-forecast-card [data-hourly-cards]{min-width:0}
+.hourly-graph-host[hidden],.hourly-forecast-card [data-hourly-cards][hidden]{display:none!important}
+.combined-hour-card h2{flex-wrap:wrap;gap:6px}.combined-hour-card .tag{white-space:normal;text-align:right}
+.forecast-graph-scroll{overflow-x:auto;max-width:100%;scrollbar-width:thin;overscroll-behavior-x:contain}
+.forecast-plot{display:block;flex:none;max-width:none;overflow:visible;cursor:crosshair;touch-action:pan-x pan-y;user-select:none;-webkit-user-select:none;font-family:inherit}
+.forecast-plot:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.graph-grid{stroke:var(--line);stroke-width:.8}.graph-axis{stroke:var(--muted);stroke-width:.75}
+.graph-tick,.graph-unit,.graph-date{fill:var(--muted);font-size:10px;font-variant-numeric:tabular-nums}
+.graph-date{font-size:10px;font-weight:650}.graph-unit{font-size:9px}
+.graph-date-line{stroke:var(--muted);stroke-dasharray:3 3;stroke-width:.85;opacity:.7}
+.graph-plot-bg{fill:var(--bg);opacity:.5}
+.graph-temperature{stroke:var(--forecast-temp,#c8792e);stroke-width:2.3;stroke-linejoin:round;stroke-linecap:round;fill:none}
+.graph-rain{fill:var(--forecast-rain,#649fca);opacity:.45}
+.temp-tick{fill:var(--forecast-temp,#c8792e)}.pop-tick{fill:var(--forecast-rain,#367cad)}
+.graph-pm{stroke:var(--ink);stroke-width:2;stroke-linejoin:round;stroke-linecap:round;fill:none}
+.graph-dot.graph-temperature{fill:var(--forecast-temp,#c8792e)}.graph-dot.graph-pm{fill:var(--ink)}
+.graph-band{opacity:.16}.graph-threshold{stroke:var(--muted);stroke-width:.65;opacity:.38;stroke-dasharray:2 2}
+.graph-marker{stroke:var(--accent);stroke-width:1.3;stroke-dasharray:4 2;pointer-events:none}
+.weather-run{stroke:var(--surface);stroke-width:.5;opacity:.85}
+.weather-sun{fill:#e7b75c}.weather-partly{fill:#afcbd4}.weather-cloud{fill:#879ba9}.weather-rain{fill:#5996c2}.weather-snow{fill:#c0d9ef}.weather-unknown{fill:var(--line)}
+.weather-symbol{dominant-baseline:middle}
+.graph-legend{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:4px 12px;margin:0 0 4px;font-size:11px;color:var(--muted)}
+.graph-legend>span{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.graph-legend i{display:inline-block;width:12px;height:5px;border-radius:2px}
+.legend-temp{background:var(--forecast-temp,#c8792e)}.legend-pop{background:var(--forecast-rain,#649fca);opacity:.65}
+.graph-grade-legend{gap:3px 8px;font-size:10px}.graph-grade-legend i{width:9px;height:9px;opacity:.75}
+.graph-pm-title{font-weight:750;font-size:12px;margin:4px 0 0 36px}
+.graph-readout{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;background:var(--bg);border-radius:9px;padding:8px 9px;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;margin-top:4px}
+.graph-readout strong,.graph-readout b{color:var(--ink)}.graph-readout small{font-size:10px}.graph-readout span{white-space:normal}
+:root[data-theme=dark]{--forecast-temp:#f1ad63;--forecast-rain:#91c5f0}
+@media(max-width:400px){.hourly-heading{gap:5px}.hourly-view-switch button{padding:5px 6px}.hourly-forecast-card h2{gap:5px}.graph-readout{gap:3px 8px;font-size:11px}}

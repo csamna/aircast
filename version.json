@@ -1,5 +1,5 @@
 {
-  "version": "0.1.129",
+  "version": "0.1.130",
   "files": [
     "index.html",
     "app.js",
@@ -8,6 +8,7 @@
     "manifest.webmanifest",
     "icon-v111-192.png",
     "icon-v111-512.png",
-    "air-cache.js"
+    "air-cache.js",
+    "hourly-graphs.js"
   ]
 }
