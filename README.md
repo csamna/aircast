@@ -1,4 +1,4 @@
-# AirCast · Ver 0.1.100
+# AirCast · Ver 0.1.101
 
 개인 맞춤형 야외환경 정보 및 예보 PWA.
 - 기본: Open-Meteo 날씨·24시간/7일 예보·CAMS PM 추정·일출/일몰 (비상업용)
@@ -19,3 +19,6 @@ Settings → Pages → Deploy from a branch → main / (root). 앱: https://csam
 Worker는 인증키를 저장하지 않는 정적 웹과 별도로 배포한다. API 키가 등록되기 전에는 실제 관측/꽃가루 호출 검증 불가. 꽃가루 비시즌에는 API 호출하지 않고 비시즌 표시. Open-Meteo는 현재 조건도 관측이 아닌 모델 값이다.
 
 자료 출처: https://www.data.go.kr/data/15073861/openapi.do / https://www.data.go.kr/data/15084084/openapi.do / https://www.data.go.kr/data/15085289/openapi.do / https://open-meteo.com/
+
+## 데이터 출처 선택
+현재·시간별 날씨, 미세먼지, 일별 예보의 출처를 설정에서 각각 선택. 공식 우선은 미제공 시 모델로 대체하며, 공식만은 대체하지 않는다. 기상청 일별 예보는 단기예보 기간만 표시한다. 일출·일몰은 Open-Meteo, 꽃가루는 기상청.
