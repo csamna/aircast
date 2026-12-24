@@ -121,3 +121,15 @@ footer details>div{margin-top:6px}
 .daily-inline-detail .day-detail-periods{gap:7px;margin-top:8px}
 .daily-inline-detail .day-detail-periods h4{font-size:11px;margin:0 0 4px}
 .daily-inline-detail .empty{font-size:11px;padding:5px 0}
+
+/* Common PWA version manager, available only in Settings. */
+.pwa-update-panel{padding:0 0 11px;border-bottom:1px solid var(--line)}
+.pwa-version-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.pwa-version-grid>div{display:grid;gap:3px;padding:10px;border:1px solid var(--line);border-radius:12px;background:var(--bg)}
+.pwa-version-grid span{font-size:12px;color:var(--muted)}
+.pwa-version-grid strong{font-size:16px;font-variant-numeric:tabular-nums}
+.pwa-update-buttons{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:9px}
+.pwa-update-buttons button{min-height:42px;white-space:normal;font-size:13px;padding:9px}
+#pwa-update-status{margin:8px 0 0;line-height:1.5}
+.pwa-update-lock{position:fixed;inset:0;width:min(340px,88vw);height:auto;max-height:80dvh;padding:24px;margin:auto;text-align:center;font-weight:650;white-space:normal;overflow-wrap:anywhere}
+.pwa-update-lock::backdrop{background:#102b2ab0;backdrop-filter:blur(2px)}

@@ -1,0 +1,12 @@
+{
+  "version": "0.1.120",
+  "files": [
+    "index.html",
+    "app.js",
+    "style.css",
+    "pwa.js",
+    "manifest.webmanifest",
+    "icon-v111-192.png",
+    "icon-v111-512.png"
+  ]
+}

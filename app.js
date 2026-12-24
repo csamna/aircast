@@ -1,5 +1,5 @@
 const DEFAULT_PROXY='https://aircast-api.csam-na.workers.dev';
-const VERSION='0.1.119', $=id=>document.getElementById(id), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const VERSION='0.1.120', $=id=>document.getElementById(id), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const defaults=[{id:'seoul',name:'서울 서대문구',lat:37.5791,lon:126.9368,station:'서대문구',area:'1100000000'},{id:'busan',name:'부산',lat:35.1796,lon:129.0756,station:'',area:'2600000000'},{id:'jeju',name:'제주',lat:33.4996,lon:126.5312,station:'',area:'5000000000'}];
 const catalog={weather:'현재 날씨',air:'미세먼지',hourly:'시간별 날씨',airHourly:'시간별 미세먼지',combinedHourly:'시간별 종합 예보',airDaily:'일별 미세먼지',combinedDaily:'일별 종합 예보',pollen:'꽃가루',week:'주간 날씨',sun:'일출·일몰'};
 function read(key,fallback){try{return JSON.parse(localStorage.getItem('aircast:'+key))??fallback}catch{return fallback}}
@@ -15,7 +15,7 @@ prefs.enabled=[...new Set((Array.isArray(prefs.enabled)?prefs.enabled:Object.key
 if(!prefs.forecastModulesV1){const missing=forecastModules.filter(id=>!prefs.order.includes(id));const anchor=prefs.order.includes('hourly')?prefs.order.indexOf('hourly')+1:prefs.order.length;prefs.order.splice(anchor,0,...missing);prefs.enabled.push(...missing.filter(id=>!prefs.enabled.includes(id)));prefs.forecastModulesV1=1}
 for(const id of Object.keys(catalog))if(!prefs.order.includes(id))prefs.order.push(id);
 if(!['kr4','detail8'].includes(prefs.airScale))prefs.airScale='kr4';write('prefs',prefs);
-let places=read('places',defaults), current=read('current','seoul'), data={}, errors=[], ticket=0, busy=false;
+let places=read('places',defaults), current=read('current','seoul'), data={}, errors=[], ticket=0, busy=false, gpsPending=false, updateLocked=false;
 const selected=()=>places.find(x=>x.id===current)||places[0]||defaults[0];
 const AIR_REGIONS=['서울','인천','경기북부','경기남부','영서','영동','대전','세종','충북','충남','광주','전북','전남','대구','경북','부산','울산','경남','제주'];
 const regionFor=p=>AIR_REGIONS.includes(p.forecastRegion)?p.forecastRegion:({'11':'서울','26':'부산','27':'대구','28':'인천','29':'광주','30':'대전','31':'울산','36':'세종','43':'충북','44':'충남','45':'전북','46':'전남','47':'경북','48':'경남','50':'제주','52':'전북'}[String(p.area||'').slice(0,2)]||'');
@@ -250,7 +250,7 @@ function render(){
  $('refresh').disabled=busy;
 }
 async function json(url,timeout=12000){const r=await fetch(url,{signal:AbortSignal.timeout(timeout)});if(!r.ok)throw Error('HTTP '+r.status);let x=await r.json();if(x.error)throw Error(x.reason||x.error);return x}
-async function refresh(){const p=selected(), id=++ticket, key='cache:'+p.id;busy=true;errors=[];data={...(read(key,{})||{}),cached:true};render();
+async function refresh(){if(updateLocked)return;const p=selected(), id=++ticket, key='cache:'+p.id;busy=true;errors=[];data={...(read(key,{})||{}),cached:true};render();
  const base=new URLSearchParams({latitude:p.lat,longitude:p.lon,timezone:'auto'});
  const weather='https://api.open-meteo.com/v1/forecast?'+base+'&current=temperature_2m,relative_humidity_2m,apparent_temperature,weather_code,wind_speed_10m&hourly=temperature_2m,weather_code,precipitation_probability&daily=weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset&wind_speed_unit=ms&forecast_days=7';
  const air='https://air-quality-api.open-meteo.com/v1/air-quality?'+base+'&current=pm10,pm2_5&hourly=pm10,pm2_5&forecast_days=5&domains=cams_global';
@@ -270,13 +270,39 @@ function choose(id){current=id;persist();$('locationDialog').close();refresh()}
 function addPlace(p){places.push(p);choose(p.id)}
 function showLocations(){const el=$('places');el.replaceChildren();for(const p of places){let row=document.createElement('div');row.className='placeRow';let b=document.createElement('button');b.textContent=(p.id===current?'✓ ':'')+p.name;b.onclick=()=>choose(p.id);row.append(b);if(places.length>1){let d=document.createElement('button');d.textContent='삭제';d.onclick=()=>{places=places.filter(x=>x.id!==p.id);if(current===p.id){current=places[0].id;refresh()}persist();showLocations()};row.append(d)}el.append(row)}}
 $('locationBtn').onclick=()=>{showLocations();$('locationDialog').showModal()};
-$('gpsBtn').onclick=()=>{if(!navigator.geolocation){$('status').textContent='GPS를 사용할 수 없습니다';return}$('status').textContent='위치 확인 중…';navigator.geolocation.getCurrentPosition(pos=>{const p={id:'gps',name:'현재 위치',lat:+pos.coords.latitude.toFixed(3),lon:+pos.coords.longitude.toFixed(3),station:'',area:''};try{localStorage.removeItem('aircast:cache:gps')}catch{}if(places.some(x=>x.id==='gps'))places=places.map(x=>x.id==='gps'?p:x);else places.push(p);choose('gps')},()=>{$('status').textContent='위치 권한 없음 · 지역을 선택하세요'},{timeout:10000,maximumAge:300000})};
+$('gpsBtn').onclick=()=>{if(!navigator.geolocation){$('status').textContent='GPS를 사용할 수 없습니다';return}$('status').textContent='위치 확인 중…';gpsPending=true;navigator.geolocation.getCurrentPosition(pos=>{gpsPending=false;const p={id:'gps',name:'현재 위치',lat:+pos.coords.latitude.toFixed(3),lon:+pos.coords.longitude.toFixed(3),station:'',area:''};try{localStorage.removeItem('aircast:cache:gps')}catch{}if(places.some(x=>x.id==='gps'))places=places.map(x=>x.id==='gps'?p:x);else places.push(p);choose('gps')},()=>{gpsPending=false;$('status').textContent='위치 권한 없음 · 지역을 선택하세요'},{timeout:10000,maximumAge:300000})};
 $('manualForm').onsubmit=e=>{e.preventDefault();addPlace({id:crypto.randomUUID(),name:$('manualName').value.trim(),lat:+$('lat').value,lon:+$('lon').value,station:'',area:''})};
 $('searchForm').onsubmit=async e=>{e.preventDefault();let el=$('searchResults');el.textContent='검색 중…';try{const j=await json('https://geocoding-api.open-meteo.com/v1/search?'+new URLSearchParams({name:$('query').value,count:8,language:'ko',format:'json'}));el.replaceChildren();for(const r of j.results||[]){let row=document.createElement('div');row.className='placeRow';let b=document.createElement('button');b.textContent=[r.name,r.admin1,r.country].filter(Boolean).join(' · ');b.onclick=()=>addPlace({id:crypto.randomUUID(),name:r.name,lat:r.latitude,lon:r.longitude,station:'',area:''});row.append(b);el.append(row)}if(!el.children.length)el.textContent='검색 결과 없음. 좌표로 추가할 수 있어요.'}catch{el.textContent='검색 실패. 좌표로 추가할 수 있어요.'}};
-let draft;
+let draft,settingsBaseline=null;
+// Update checks do not modify forecast settings; save or discard a dirty settings draft first.
+const settingsFields=['airScale','airForecastSource','airRegion','weatherSource','airSource','weekSource','theme','marginTop','marginBottom','proxy','hidePollen','station','area'];
+function settingsSnapshot(){
+ if(!draft)return null;
+ return JSON.stringify({fields:settingsFields.map(id=>{const e=$(id);return e.type==='checkbox'?e.checked:e.value}),order:draft.order,enabled:[...draft.enabled].sort()});
+}
+function canUpdateAirCast(){
+ if(busy)return '기상·대기질 자료를 갱신 중입니다. 잠시 후 다시 시도해 주세요.';
+ if(gpsPending)return '현재 위치를 확인 중입니다. 완료 후 다시 시도해 주세요.';
+ if($('settings').open&&settingsBaseline!==settingsSnapshot())return '변경한 설정을 먼저 저장하거나 취소한 후 업데이트해 주세요.';
+ if($('locationDialog').open)return '지역 선택을 완료한 후 업데이트해 주세요.';
+ return true;
+}
+window.PWAUpdateHooks={
+ canUpdate:canUpdateAirCast,
+ beforeUpdate:()=>{
+  const safe=canUpdateAirCast();if(safe!==true)throw Error(safe);
+  updateLocked=true;
+  // Verify writes explicitly; do not clear or migrate any existing user/cache keys.
+  for(const [key,value] of Object.entries({prefs,places,current,dailyExpansion})){
+   const k='aircast:'+key,serialized=JSON.stringify(value);
+   localStorage.setItem(k,serialized);
+   if(localStorage.getItem(k)!==serialized)throw Error('설정 저장을 확인하지 못해 업데이트를 중단했습니다.');
+  }
+ },
+ afterUpdate:()=>{updateLocked=false}
+};
 function settingsRows(){const root=$('moduleSettings');root.replaceChildren();draft.order.forEach((id,i)=>{let row=document.createElement('div');row.className='setting';let lab=document.createElement('label');lab.textContent=catalog[id];lab.htmlFor='toggle-'+id;lab.style.flex='1';let cb=document.createElement('input');cb.type='checkbox';cb.id='toggle-'+id;cb.checked=draft.enabled.includes(id);cb.onchange=()=>{draft.enabled=cb.checked?[...draft.enabled,id]:draft.enabled.filter(k=>k!==id)};for(const [label,offset] of [['↑',-1],['↓',1]]){let b=document.createElement('button');b.className='move';b.textContent=label;b.setAttribute('aria-label',catalog[id]+(offset<0?' 위로':' 아래로'));b.disabled=i+offset<0||i+offset>=draft.order.length;b.onclick=()=>{[draft.order[i],draft.order[i+offset]]=[draft.order[i+offset],draft.order[i]];settingsRows()};row.append(b)}row.prepend(lab);row.append(cb);root.append(row)})}
-$('settingsBtn').onclick=()=>{draft=structuredClone(prefs);settingsRows();$('airScale').value=prefs.airScale;$('airForecastSource').value=prefs.airForecastSource;$('airRegion').value=selected().forecastRegion||'';$('weatherSource').value=prefs.weatherSource;$('airSource').value=prefs.airSource;$('weekSource').value=prefs.weekSource;$('theme').value=prefs.theme;$('marginTop').value=String(screenMargin(prefs.marginTop));$('marginBottom').value=String(screenMargin(prefs.marginBottom));$('proxy').value=prefs.proxy;$('hidePollen').checked=prefs.hidePollen;$('station').value=selected().station||'';$('area').value=selected().area||'';$('settings').showModal()};
+$('settingsBtn').onclick=()=>{draft=structuredClone(prefs);settingsRows();$('airScale').value=prefs.airScale;$('airForecastSource').value=prefs.airForecastSource;$('airRegion').value=selected().forecastRegion||'';$('weatherSource').value=prefs.weatherSource;$('airSource').value=prefs.airSource;$('weekSource').value=prefs.weekSource;$('theme').value=prefs.theme;$('marginTop').value=String(screenMargin(prefs.marginTop));$('marginBottom').value=String(screenMargin(prefs.marginBottom));$('proxy').value=prefs.proxy;$('hidePollen').checked=prefs.hidePollen;$('station').value=selected().station||'';$('area').value=selected().area||'';settingsBaseline=settingsSnapshot();$('settings').showModal()};
 $('saveSettings').onclick=()=>{let proxy=$('proxy').value.trim();if(proxy){try{const u=new URL(proxy);if(u.protocol!=='https:'||u.username||u.password||u.search||u.hash)throw Error();proxy=u.href.replace(/\/$/,'')}catch{alert('HTTPS 중계 서버 주소만 입력하세요.');return}}const area=$('area').value.trim();if(area&&!/^\d{10}$/.test(area)){alert('지역코드는 숫자 10자리입니다.');return}let p=selected();if(p.station!==$('station').value.trim()||p.area!==area||p.forecastRegion!==$('airRegion').value||prefs.proxy!==proxy){try{localStorage.removeItem('aircast:cache:'+p.id)}catch{}}p.station=$('station').value.trim();p.area=area;p.forecastRegion=$('airRegion').value;prefs={...draft,airForecastSource:$('airForecastSource').value,airScale:$('airScale').value,weatherSource:$('weatherSource').value,airSource:$('airSource').value,weekSource:$('weekSource').value,theme:$('theme').value,marginTop:screenMargin($('marginTop').value),marginBottom:screenMargin($('marginBottom').value),hidePollen:$('hidePollen').checked,proxy};persist();theme();applyScreenMargins();$('settings').close();refresh()};
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
-$('refresh').onclick=refresh;refresh();setInterval(()=>{if(document.visibilityState==='visible'&&!busy)refresh()},15*60*1000);
-if('serviceWorker'in navigator)navigator.serviceWorker.register('./sw.js').catch(()=>{});
+$('refresh').onclick=refresh;refresh();setInterval(()=>{if(document.visibilityState==='visible'&&!busy&&!updateLocked)refresh()},15*60*1000);
