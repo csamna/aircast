@@ -1,4 +1,4 @@
-# AirCast · Ver 0.1.103
+# AirCast · Ver 0.1.104
 
 개인 맞춤형 야외환경 정보 및 예보 PWA.
 - 기본: Open-Meteo 날씨·24시간/7일 예보·CAMS PM 추정·일출/일몰 (비상업용)
@@ -26,3 +26,5 @@ Worker는 인증키를 저장하지 않는 정적 웹과 별도로 배포한다.
 기본 Worker 주소: https://aircast-api.csam-na.workers.dev (설정에서 변경 가능). 런타임 Secret으로 DATA_GO_KR_KEY를 등록하세요.
 
 시간별 예보에는 각 시간의 날짜(MM/DD)를 표시하고 날짜가 바뀌는 첫 카드를 강조한다.
+
+JS/CSS 버전별 URL과 실제 실행 코드의 버전 표시를 사용해 배포 중 캐시 불일치를 방지한다.
