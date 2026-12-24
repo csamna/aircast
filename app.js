@@ -1,6 +1,6 @@
 import {airSourceKeys,restoreCurrentAir,updateCurrentAir,chooseCurrentAir} from './air-cache.js';
 const DEFAULT_PROXY='https://aircast-api.csam-na.workers.dev';
-const VERSION='0.1.125', $=id=>document.getElementById(id), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const VERSION='0.1.126', $=id=>document.getElementById(id), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const defaults=[{id:'seoul',name:'서울 서대문구',lat:37.5791,lon:126.9368,station:'서대문구',area:'1100000000'},{id:'busan',name:'부산',lat:35.1796,lon:129.0756,station:'',area:'2600000000'},{id:'jeju',name:'제주',lat:33.4996,lon:126.5312,station:'',area:'5000000000'}];
 const catalog={weather:'현재 날씨',air:'미세먼지',hourly:'시간별 날씨',airHourly:'시간별 미세먼지',combinedHourly:'시간별 종합 예보',airDaily:'일별 미세먼지',combinedDaily:'일별 종합 예보',pollen:'꽃가루',week:'일별 날씨',sun:'일출·일몰'};
 function read(key,fallback){try{return JSON.parse(localStorage.getItem('aircast:'+key))??fallback}catch{return fallback}}
@@ -181,9 +181,10 @@ function render(){
  const detailOfficialPair=o=>'<div class="detail-grade-grid"><div><span>PM10</span>'+officialGrade(o?.PM10?.grade)+'</div><div><span>PM2.5</span>'+officialGrade(o?.PM25?.grade)+'</div></div>';
  const detailMarkup=(date,combined)=>{
   const {o,d}=forecastDays.get(date);
-  const section=(title,body,cls='')=>'<section class="day-detail-section '+cls+'"><h3>'+esc(title)+'</h3>'+body+'</section>';
-  const officialBlock=()=>section('공식 4단계',hasOfficialGrade(o)?detailOfficialPair(o):empty('미제공'),'official-detail');
-  const modelBlock=()=>section('모델 '+(detailScale?'8단계':'4단계'),d?detailModelPair(d.a,d.b)+'<div class="day-detail-periods">'+d.periods.map((s,i)=>'<div><h4>'+s.label+' <small>'+['06–11시','12–17시','18–23시'][i]+'</small></h4>'+detailModelPair(s.a,s.b)+'</div>').join('')+'</div>':empty('미제공'),'model-detail');
+  const section=(title,scale,body,cls)=>'<section class="day-detail-section '+cls+'"><h3 class="day-detail-heading"><span>'+esc(title)+'</span><small>'+esc(scale)+'</small></h3>'+body+'</section>';
+  const officialBlock=()=>section('공식 일평균','4단계',hasOfficialGrade(o)?detailOfficialPair(o):empty('미제공'),'official-detail');
+  const periodBlock=d=>'<div class="day-detail-periods"><h4 class="day-detail-period-heading">시간대별 모델</h4>'+d.periods.map((s,i)=>'<div class="day-detail-period-row"><h5><span>'+esc(s.label)+'</span><small>'+['06–11시','12–17시','18–23시'][i]+'</small></h5>'+detailModelPair(s.a,s.b)+'</div>').join('')+'</div>';
+  const modelBlock=()=>section('모델 일평균',detailScale?'8단계':'4단계',d?detailModelPair(d.a,d.b)+periodBlock(d):empty('미제공'),'model-detail');
   return (!modelOnly?officialBlock():'')+(!officialOnly?modelBlock():'');
  };
  const dailyForecastCard=(combined,body)=>{
