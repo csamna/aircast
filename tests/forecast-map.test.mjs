@@ -52,27 +52,27 @@ globalThis.document={visibilityState:'visible',getElementById:el,querySelectorAl
 globalThis.Image=class {set src(v){this.url=v;images.push(this)}};
 globalThis.fetch=async()=>{requestCount++;return new Response(JSON.stringify(manifest),{status:fetchMode==='ok'?200:400})};
 const tick=()=>new Promise(r=>setImmediate(r)),wait=ms=>new Promise(r=>setTimeout(r,ms));
+const finishAll=()=>{for(let i=0;i<images.length;i++){const cb=images[i].onload;if(cb)cb()}};
 try{
  const player=setupForecastMap({getProxy:()=>'https://worker.test',read:(k,d)=>saved.get(k)??d,write:(k,v)=>saved.set(k,v)});
  assert.equal(requestCount,0);player.setActive(true);await tick();
- assert.equal(requestCount,1);assert.ok(images.at(-1).url.includes('PM2P5'));
- images.at(-1).onload();assert.equal(el('forecast-map-stage').children.length,1);
- const slider=el('forecast-map-slider'),play=el('forecast-map-play'),prev=el('forecast-map-prev'),next=el('forecast-map-next');
- slider.value='0';slider.oninput();images.at(-1).onload();assert.match(el('forecast-map-time').textContent,/06:00/);
- next.onclick();images.at(-1).onload();assert.match(el('forecast-map-time').textContent,/07:00/);
- prev.onclick();images.at(-1).onload();assert.match(el('forecast-map-time').textContent,/06:00/);
- // Region and pollutant changes preserve the requested time.
- opts[1].onclick();assert.ok(images.at(-1).url.includes('/27km/'));images.at(-1).onload();
- opts[2].onclick();assert.ok(images.at(-1).url.includes('.PM10.'));images.at(-1).onload();
+ assert.equal(requestCount,1);assert.equal(images.length,3);assert.ok(images.every(img=>img.url.includes('PM2P5')));
+ const slider=el('forecast-map-slider'),play=el('forecast-map-play'),loop=el('forecast-map-loop'),prev=el('forecast-map-prev'),next=el('forecast-map-next');
+ assert.equal(play.disabled,true);assert.equal(loop.disabled,true);images[0].onload();assert.equal(el('forecast-map-stage').children.length,1);assert.equal(play.disabled,true);
+ finishAll();assert.equal(play.disabled,false);
+ slider.value='0';slider.oninput();assert.match(el('forecast-map-time').textContent,/06:00/);
+ next.onclick();assert.match(el('forecast-map-time').textContent,/07:00/);
+ prev.onclick();assert.match(el('forecast-map-time').textContent,/06:00/);
+ opts[1].onclick();assert.ok(images.at(-1).url.includes('/27km/'));finishAll();
+ opts[2].onclick();assert.ok(images.at(-1).url.includes('.PM10.'));finishAll();
  assert.equal(saved.get('forecastMapRegion'),'asia');assert.equal(saved.get('forecastMapPollutant'),'pm10');
  assert.match(el('forecast-map-time').textContent,/06:00/);
- play.onclick();assert.equal(play.attrs['aria-label'],'재생 정지');await wait(640);images.at(-1).onload();assert.match(el('forecast-map-time').textContent,/07:00/);
- play.onclick();assert.equal(play.attrs['aria-label'],'재생');
- next.onclick();images.at(-1).onerror();assert.match(el('forecast-map-status').textContent,/불러오지 못했습니다/);assert.match(el('forecast-map-time').textContent,/07:00/);
- await player.refresh(true);images.at(-1).onload();assert.match(el('forecast-map-time').textContent,/08:00/);
- play.onclick();player.setActive(false);assert.equal(play.attrs['aria-label'],'재생');assert.equal(el('forecast-map-stage').children.length,0);
- player.setActive(true);await tick();assert.equal(requestCount,2);images.at(-1).onload();
+ const n=images.length;play.onclick();assert.equal(play.attrs['aria-pressed'],'true');await wait(640);assert.match(el('forecast-map-time').textContent,/07:00/);
+ await wait(640);assert.match(el('forecast-map-time').textContent,/08:00/);assert.equal(play.attrs['aria-pressed'],'false');assert.equal(images.length,n);
+ loop.onclick();assert.equal(loop.attrs['aria-pressed'],'true');loop.onclick();assert.equal(loop.attrs['aria-pressed'],'false');
+ await player.refresh(true);assert.equal(images.length,n);player.setActive(false);assert.equal(el('forecast-map-stage').children.length,0);
+ player.setActive(true);await tick();assert.equal(requestCount,2);finishAll();
  fetchMode='missing';await player.refresh(true);assert.match(el('forecast-map-status').textContent,/중계 서버 업데이트/);
  player.setActive(false);
- console.log('PASS: lazy fetch, time slider, previous/next, play/pause, remembered options, image error/retry and hidden-view cleanup');
+ console.log('PASS: lazy fetch, shared preloader, one-shot/repeat, loaded-frame reuse, remembered options and hidden-view cleanup');
 }finally{for(const [k,v] of Object.entries(originals)){if(v===undefined)delete globalThis[k];else globalThis[k]=v}}

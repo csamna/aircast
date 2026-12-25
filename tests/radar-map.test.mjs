@@ -36,14 +36,18 @@ try{
  globalThis.Image=class {set src(v){this.url=v;images.push(this)}};
  let fetchCount=0;globalThis.fetch=async u=>{fetchCount++;return new Response(JSON.stringify({...manifest,kind:new URL(u).searchParams.get('kind')}))};
  const player=setupRadarMap({getProxy:()=>'https://worker.test',read:(k,d)=>saved.get(k)??d,write:(k,v)=>saved.set(k,v)}),tick=()=>new Promise(r=>setImmediate(r));
- assert.equal(fetchCount,0);player.setActive(true);await tick();assert.equal(fetchCount,1);assert.match(images.at(-1).url,new RegExp(radarStamp(latest)));images.at(-1).onload();
- const slider=el('radar-map-slider');slider.value='0';slider.oninput();images.at(-1).onload();assert.match(images.at(-1).url,new RegExp(radarStamp(manifest.frames[0])));
- el('radar-map-next').onclick();images.at(-1).onload();assert.match(images.at(-1).url,new RegExp(radarStamp(manifest.frames[1])));
- el('radar-map-play').onclick();await new Promise(r=>setTimeout(r,640));images.at(-1).onload();assert.match(images.at(-1).url,new RegExp(radarStamp(manifest.frames[2])));el('radar-map-play').onclick();
- buttons[1].onclick();await tick();assert.equal(saved.get('radarMapKind'),'snow');assert.match(images.at(-1).url,/obs=RNSN/);images.at(-1).onload();
- el('radar-map-prev').onclick();images.at(-1).onerror();assert.match(el('radar-map-status').textContent,/불러오지 못했습니다/);player.setActive(false);assert.equal(el('radar-map-stage').children.length,0);
+ const finishAll=()=>{for(let i=0;i<images.length;i++){const cb=images[i].onload;if(cb)cb()}};
+ assert.equal(fetchCount,0);player.setActive(true);await tick();assert.equal(fetchCount,1);assert.match(images[0].url,new RegExp(radarStamp(latest)));assert.equal(images.length,4);assert.equal(el('radar-map-play').disabled,true);images[0].onload();assert.match(el('radar-map-time').textContent,/KST/);
+ finishAll();assert.equal(el('radar-map-play').disabled,false);
+ const slider=el('radar-map-slider');slider.value='0';slider.oninput();assert.match(el('radar-map-stage').children[0].url,new RegExp(radarStamp(manifest.frames[0])));
+ el('radar-map-next').onclick();assert.match(el('radar-map-stage').children[0].url,new RegExp(radarStamp(manifest.frames[1])));
+ el('radar-map-loop').onclick();assert.match(el('radar-map-stage').children[0].url,new RegExp(radarStamp(manifest.frames[0])));await new Promise(r=>setTimeout(r,640));assert.match(el('radar-map-stage').children[0].url,new RegExp(radarStamp(manifest.frames[1])));el('radar-map-loop').onclick();
+ const n=images.length;buttons[1].onclick();await tick();assert.equal(saved.get('radarMapKind'),'snow');assert.match(images[n].url,/obs=RNSN/);images[n].onerror();finishAll();assert.match(el('radar-map-progress').textContent,/1장 로딩 실패/);
+ const beforeRetry=images.length;await player.refresh(true);assert.equal(images.length,beforeRetry+1);finishAll();assert.equal(el('radar-map-progress').textContent,'');
+ player.setActive(false);assert.equal(el('radar-map-stage').children.length,0);
  const html=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8'),js=fs.readFileSync(new URL('../air-map.js',import.meta.url),'utf8');
  assert.match(html,/data-map-view="radar"/);assert.match(html,/id="map-radar-panel"[^>]* hidden/);assert.match(js,/radar.setActive\(mapOpen&&view==='radar'\)/);
  assert.ok(JSON.parse(fs.readFileSync(new URL('../version.json',import.meta.url),'utf8')).files.includes('radar-map.js'));
  console.log('PASS: radar KST timestamps, two sources, availability and missing-frame filtering, cache, concurrency, player, integration');
 }finally{for(const [k,v] of Object.entries(originals)){if(v===undefined)delete globalThis[k];else globalThis[k]=v}}
+

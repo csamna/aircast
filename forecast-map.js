@@ -1,3 +1,4 @@
+import {setupMapPlayer} from './map-player.js';
 // The official forecast images keep their source colours, map, legend and timestamp.
 const TTL=10*60*1000,HOUR=3600000;
 const REGION=['korea','asia'],POLLUTANT=['pm10','pm25'];
@@ -35,48 +36,32 @@ export function closestForecastFrame(frames,time){
 }
 export function forecastStamp(t){return new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(t)}
 export function setupForecastMap({getProxy,read,write}){
- const $=id=>document.getElementById(id),slider=$('forecast-map-slider'),play=$('forecast-map-play'),prev=$('forecast-map-prev'),next=$('forecast-map-next'),status=$('forecast-map-status'),time=$('forecast-map-time'),issue=$('forecast-map-issue'),stage=$('forecast-map-stage');
- let region=read('forecastMapRegion','korea')==='asia'?'asia':'korea',pollutant=read('forecastMapPollutant','pm25')==='pm10'?'pm10':'pm25',active=false,cache=null,loading=null,proxyKey='',requestId=0,frameId=0,frames=[],index=0,shownTime=null,timer=null,playing=false,pending=false,frameTimer=null;
+ const $=id=>document.getElementById(id),status=$('forecast-map-status'),issue=$('forecast-map-issue');
+ const player=setupMapPlayer({prefix:'forecast-map',format:t=>forecastStamp(t)+' KST'});
+ let region=read('forecastMapRegion','korea')==='asia'?'asia':'korea',pollutant=read('forecastMapPollutant','pm25')==='pm10'?'pm10':'pm25',active=false,cache=null,loading=null,proxyKey='',requestId=0;
  const buttons=[...document.querySelectorAll('[data-forecast-region],[data-forecast-pollutant]')];
  const has=(r,p)=>!!cache?.data.series[r]?.[p]?.length;
  function controls(){
   for(const b of buttons){const r=b.dataset.forecastRegion,p=b.dataset.forecastPollutant;b.setAttribute('aria-pressed',String(r?r===region:p===pollutant));b.disabled=!!cache&&!(r?POLLUTANT.some(k=>has(r,k)):has(region,p))}
-  slider.disabled=frames.length<2;slider.max=String(Math.max(0,frames.length-1));slider.value=String(index);
-  slider.setAttribute('aria-valuetext',frames[index]?forecastStamp(frames[index].time)+' KST':'자료 없음');
-  play.disabled=frames.length<2;play.textContent=playing?'❚❚':'▶';play.setAttribute('aria-label',playing?'재생 정지':'재생');prev.disabled=!frames.length||index===0;next.disabled=!frames.length||index===frames.length-1;
  }
- function stop(){playing=false;clearTimeout(timer);timer=null;controls()}
- function clearFrame(){frameId++;clearTimeout(frameTimer);frameTimer=null;pending=false;stage.replaceChildren();shownTime=null;time.textContent='—';stage.setAttribute('aria-busy','false')}
- function schedule(){clearTimeout(timer);if(playing&&active&&!pending)timer=setTimeout(()=>showFrame((index+1)%frames.length),600)}
- function showFrame(position){
-  if(!active||!frames.length)return;
-  index=Math.max(0,Math.min(frames.length-1,Number(position)||0));controls();clearTimeout(timer);clearTimeout(frameTimer);
-  const f=frames[index],id=++frameId,img=new Image();pending=true;stage.setAttribute('aria-busy','true');status.textContent='영상 불러오는 중…';
-  img.alt=(region==='korea'?'한반도':'동아시아')+' '+(pollutant==='pm10'?'PM10':'PM2.5')+' '+forecastStamp(f.time)+' KST 예측모델';
-  img.referrerPolicy='strict-origin-when-cross-origin';img.decoding='async';
-  let completed=false;const complete=ok=>{if(completed||id!==frameId||!active)return;completed=true;clearTimeout(frameTimer);pending=false;stage.setAttribute('aria-busy','false');
-   if(ok){stage.replaceChildren(img);shownTime=f.time;time.textContent=forecastStamp(f.time)+' KST';status.textContent='';schedule()}
-   else{stop();status.textContent='선택한 영상 '+forecastStamp(f.time)+'을 불러오지 못했습니다. 다시 시도하거나 다른 시간대를 선택하세요.';if(!shownTime)time.textContent='—'}
-  };
-  img.onload=()=>complete(true);img.onerror=()=>complete(false);frameTimer=setTimeout(()=>complete(false),15000);img.src=f.url;
- }
+ function series(){return (cache?.data.series[region]?.[pollutant]||[]).map(f=>({...f,alt:(region==='korea'?'한반도':'동아시아')+' '+(pollutant==='pm10'?'PM10':'PM2.5')+' '+forecastStamp(f.time)+' KST 예측모델'}))}
  function selectSeries(target=Date.now()){
-  stop();clearFrame();frames=cache?.data.series[region]?.[pollutant]||[];
-  if(!frames.length){index=0;status.textContent='선택한 예측 영상이 제공되지 않습니다.';controls();return}
-  issue.textContent='발표 '+forecastStamp(cache.data.issuedAt)+' KST';showFrame(closestForecastFrame(frames,target));
+  const frames=series();controls();
+  if(!frames.length){player.clear();status.textContent='선택한 예측 영상이 제공되지 않습니다.';return}
+  issue.textContent='발표 '+forecastStamp(cache.data.issuedAt)+' KST';status.textContent='';player.setFrames(frames,closestForecastFrame(frames,target));
  }
  function choose(r,p){
-  const target=frames[index]?.time??Date.now();
+  const target=player.selectedTime??Date.now();
   region=r;pollutant=p;if(cache&&!has(region,pollutant))pollutant=POLLUTANT.find(k=>has(region,k))||pollutant;
   write('forecastMapRegion',region);write('forecastMapPollutant',pollutant);selectSeries(target);
  }
  async function refresh(force=false){
   if(!active)return;
   const proxy=getProxy();
-  if(proxy!==proxyKey){proxyKey=proxy;cache=null;loading=null;requestId++;frames=[];stop();clearFrame();issue.textContent='';controls()}
+  if(proxy!==proxyKey){proxyKey=proxy;cache=null;loading=null;requestId++;player.clear();issue.textContent='';controls()}
   if(loading)return loading;
   if(!proxy){status.textContent='중계 서버 주소를 설정해 주세요.';return}
-  if(!force&&cache&&Date.now()-cache.loadedAt<TTL){if(!shownTime&&!pending)selectSeries();return}
+  if(!force&&cache&&Date.now()-cache.loadedAt<TTL){if(!player.frames.length)selectSeries();return}
   const id=++requestId;status.textContent='예측 영상 목록 불러오는 중…';
   let work;work=(async()=>{try{
    const r=await fetch(forecastMapURL(proxy),{signal:AbortSignal.timeout(25000)});
@@ -84,19 +69,15 @@ export function setupForecastMap({getProxy,read,write}){
    if(!r.ok)throw Error('에어코리아 예측 영상을 불러오지 못했습니다.');
    const data=validateForecastMap(await r.json());if(!data)throw Error('공식 예측 영상이 제공되지 않습니다.');
    if(id!==requestId)return;
-   const same=cache?.data.issuedAt===data.issuedAt, target=same?(frames[index]?.time??Date.now()):Date.now();
-   cache={data,loadedAt:Date.now()};
-   if(!active)return;
-   if(!has(region,pollutant)){region=REGION.find(k=>POLLUTANT.some(p=>has(k,p)))||region;pollutant=POLLUTANT.find(k=>has(region,k))||pollutant;}
-   if(same&&shownTime===frames[index]?.time&&frames.length===data.series[region]?.[pollutant]?.length&&frames.every(f=>data.series[region]?.[pollutant]?.some(n=>n.url===f.url))){status.textContent='';controls();return}
+   const same=cache?.data.issuedAt===data.issuedAt,target=same?(player.selectedTime??Date.now()):Date.now();
+   cache={data,loadedAt:Date.now()};if(!active)return;
+   if(!has(region,pollutant)){region=REGION.find(k=>POLLUTANT.some(p=>has(k,p)))||region;pollutant=POLLUTANT.find(k=>has(region,k))||pollutant}
+   if(same&&player.matches(series())&&(!force||!player.hasFailures)){status.textContent='';controls();return}
    selectSeries(target);
   }catch(e){if(id!==requestId||!active)return;status.textContent=(cache?'이전 발표 자료 · ':'')+(e?.message||'영상 조회 실패');controls()}
   finally{if(id===requestId)loading=null}})();loading=work;return work;
  }
  buttons.forEach(b=>{b.onclick=()=>{if(b.dataset.forecastRegion)choose(b.dataset.forecastRegion,pollutant);else choose(region,b.dataset.forecastPollutant)}});
- slider.oninput=()=>{const position=Number(slider.value);stop();showFrame(position)};prev.onclick=()=>{stop();showFrame(index-1)};next.onclick=()=>{stop();showFrame(index+1)};
- play.onclick=()=>{if(playing)stop();else if(frames.length>1){playing=true;controls();if(!pending){if(!shownTime)showFrame(index);else schedule()}}};
- document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')stop()});
  controls();
- return {setActive(on){if(active===on)return;active=on;if(on){void refresh()}else{stop();clearFrame()}},refresh};
+ return {setActive(on){if(active===on)return;active=on;if(on){void refresh()}else{player.clear()}},refresh};
 }
