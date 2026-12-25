@@ -330,8 +330,8 @@ footer details>div{margin-top:6px}
 #wind-map-stage{height:clamp(310px,65vh,780px);border-radius:10px;background:var(--bg);overflow:hidden;isolation:isolate}
 @media(max-width:480px){#wind-map-stage{height:clamp(280px,55vh,520px)}}
 .wind-legend{margin:8px 0 10px}.leaflet-container .wind-grid-icon{border:0;background:none;display:grid;place-items:center}
-.wind-grid-arrow{display:grid;place-items:center;width:var(--wind-size);height:var(--wind-size);transform-origin:center;filter:drop-shadow(.6px 0 0 #fff) drop-shadow(-.6px 0 0 #fff) drop-shadow(0 .6px 0 #fff) drop-shadow(0 -.6px 0 #fff) drop-shadow(0 .5px .5px #26333888)}
-.wind-grid-arrow>span{display:block;width:60%;height:100%;background:var(--wind-color);clip-path:polygon(50% 0,100% 43%,65% 43%,65% 100%,35% 100%,35% 43%,0 43%)}
+.wind-grid-arrow{display:grid;place-items:center;width:var(--wind-size);height:var(--wind-size);transform-origin:center;filter:drop-shadow(.7px 0 0 #fff) drop-shadow(-.7px 0 0 #fff) drop-shadow(0 .7px 0 #fff) drop-shadow(0 -.7px 0 #fff) drop-shadow(0 .5px .5px #26333888)}
+.wind-grid-arrow>span{display:block;width:66%;height:100%;background:var(--wind-color);clip-path:polygon(50% 0,100% 43%,67% 43%,67% 100%,33% 100%,33% 43%,0 43%)}
 .wind-grid-calm>span{width:46%;height:46%;border-radius:50%;clip-path:none}
 
 @keyframes map-frame-fade{from{opacity:0}to{opacity:1}}

@@ -19,12 +19,17 @@ const a=satelliteManifest(ir,'ea020lc','ir105',now);assert.equal(a.frames.length
 const url=windURL();assert.equal(url.searchParams.get('latitude').split(',').length,63);assert.equal(url.searchParams.get('wind_speed_unit'),'ms');assert.equal(windBearing(0),180);assert.equal(windBearing(270),90);assert.equal(smoothWindRotation(350,10),370);assert.equal(smoothWindRotation(10,350),-10);assert.notEqual(windColor(1),windColor(20));assert.ok(windArrowSize(15,6)>windArrowSize(1,6));assert.ok(windArrowSize(10,6)>windArrowSize(10,4));
 for(const zoom of [4,5,6,7,8,9])for(const width of [320,420,650,1100]){
  const spacing=256*2**zoom/360,strong=windArrowSize(15,zoom,width),weak=windArrowSize(1,zoom,width);
- assert.ok(strong<=spacing*(width<480?.60:.66));assert.ok(strong<= (width<480?18:24));assert.ok(weak<strong);
+ assert.ok(strong<=spacing*(width<480?.70:.76));assert.ok(strong<= (width<480?22:29));assert.ok(weak<strong);
 }
 assert.ok(windArrowSize(15,6,350)<windArrowSize(15,6,900));
+for(const zoom of [4,5,6,7,8,9])for(const width of [320,420,650,1100])for(const speed of [1,5,10,15]){
+ const oldCap=Math.min(width<480?18:24,256*2**zoom/360*(width<480?.60:.66));
+ const previous=Math.max(2,Math.floor(oldCap*(.58+.42*speed/15)));
+ assert.ok(windArrowSize(speed,zoom,width)>previous);
+}
 const closePoints=[{lat:35,lon:127},{lat:35,lon:128}];
 assert.equal(windGridSpacing(closePoints,6,([lat,lon])=>({x:lon*20,y:lat*20})),20);
-assert.ok(windArrowSize(15,6,350,20)<=12);
+assert.ok(windArrowSize(15,6,350,20)<=14);
 const t=Math.floor(now/3600000)*3600000,times=Array.from({length:25},(_,i)=>new Date(t+i*3600000).toISOString().slice(0,16));
 const wind=WIND_COORDS.map(([latitude,longitude])=>({latitude,longitude,utc_offset_seconds:0,hourly_units:{wind_speed_10m:'m/s',wind_direction_10m:'°'},hourly:{time:times,wind_speed_10m:times.map(()=>4),wind_direction_10m:times.map(()=>270)}}));
 assert.equal(validateWind(wind,now).length,25);assert.equal(validateWind(wind,now)[0].points.length,63);

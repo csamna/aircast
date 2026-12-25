@@ -18,8 +18,8 @@ export function windGridSpacing(points,zoom,project){
  return spacing;
 }
 export function windArrowSize(speed,zoom=6,width=800,spacing=nominalGridSpacing(zoom)){
- const narrow=width<480,cap=Math.min(narrow?18:24,spacing*(narrow?.60:.66));
- return Math.max(2,Math.floor(cap*(.58+.42*Math.min(Math.max(speed,0),15)/15)));
+ const narrow=width<480,cap=Math.min(narrow?22:29,spacing*(narrow?.70:.76));
+ return Math.max(2,Math.floor(cap*(.62+.38*Math.min(Math.max(speed,0),15)/15)));
 }
 export function windURL(){
  const u=new URL('https://api.open-meteo.com/v1/forecast');
@@ -64,7 +64,7 @@ export function setupWindMap({loadLeaflet}){
     if(arrow){arrow.style.setProperty('--wind-color',color);arrow.style.setProperty('--wind-size',size+'px');arrow.style.transform='rotate('+deg+'deg)';arrow.classList.toggle('wind-grid-calm',calm);el.title=title;el.setAttribute('aria-label',title)}
     if(marker.options)marker.options.title=title;marker.setPopupContent?.(popup);
    }else{
-    const icon=L.divIcon({className:'wind-grid-icon',html:'<span class="wind-grid-arrow'+(calm?' wind-grid-calm':'')+'" style="--wind-color:'+color+';--wind-size:'+size+'px;transform:rotate('+deg+'deg)"><span></span></span>',iconSize:[24,24],iconAnchor:[12,12]});
+    const icon=L.divIcon({className:'wind-grid-icon',html:'<span class="wind-grid-arrow'+(calm?' wind-grid-calm':'')+'" style="--wind-color:'+color+';--wind-size:'+size+'px;transform:rotate('+deg+'deg)"><span></span></span>',iconSize:[30,30],iconAnchor:[15,15]});
     const marker=L.marker([p.lat,p.lon],{icon,title,keyboard:true}).bindPopup(popup).addTo(layer);markers.set(key,{marker,rotation:deg});
    }
   }
