@@ -1,3 +1,4 @@
+import {setupUnifiedMap} from './unified-map.js';
 import {setMapMessage} from './map-player.js';
 import {setupSatelliteMap} from './satellite-map.js';
 import {setupWindMap} from './wind-map.js';
@@ -61,7 +62,8 @@ export function setupAirMap({getProxy,getScale,getPlace,read,write,onDashboard,c
  const radar=setupRadarMap({getProxy,read,write});
  const satellite=setupSatelliteMap({getProxy,read,write});
  const wind=setupWindMap({loadLeaflet:leaflet});
- const mapViews=['observed','forecast','radar','satellite','wind'];
+ const unified=setupUnifiedMap({loadLeaflet:leaflet,getProxy,getScale,getPlace,read,write,air:{mapURL,validMapPayload,mapGrade,mapPopup,visibleStationLabels}});
+ const mapViews=['unified','observed','forecast','radar','satellite','wind'];
  let mapOpen=false,view=read('mapView','observed');if(!mapViews.includes(view))view='observed';
  let active=false,map=null,L=null,markers=null,layer=null,loading=null,cache=null,requestProxy='',serial=0,pollutant=read('mapPollutant','pm25')==='pm10'?'pm10':'pm25',tileFailed=false,markerEntries=[],lastError=null;
  function displayControls(){
@@ -137,12 +139,12 @@ export function setupAirMap({getProxy,getScale,getPlace,read,write,onDashboard,c
  function selectMapView(mode,remember=false){
   view=mapViews.includes(mode)?mode:'observed';if(remember)write('mapView',view);
   active=mapOpen&&view==='observed';
-  $('map-observed-panel').hidden=view!=='observed';$('map-forecast-panel').hidden=view!=='forecast';$('map-radar-panel').hidden=view!=='radar';$('map-satellite-panel').hidden=view!=='satellite';$('map-wind-panel').hidden=view!=='wind';
+  $('map-unified-panel').hidden=view!=='unified';$('map-observed-panel').hidden=view!=='observed';$('map-forecast-panel').hidden=view!=='forecast';$('map-radar-panel').hidden=view!=='radar';$('map-satellite-panel').hidden=view!=='satellite';$('map-wind-panel').hidden=view!=='wind';
   document.querySelectorAll('[data-map-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mapView===view)));
-  forecast.setActive(mapOpen&&view==='forecast');radar.setActive(mapOpen&&view==='radar');satellite.setActive(mapOpen&&view==='satellite');wind.setActive(mapOpen&&view==='wind');
+  unified.setActive(mapOpen&&view==='unified');forecast.setActive(mapOpen&&view==='forecast');radar.setActive(mapOpen&&view==='radar');satellite.setActive(mapOpen&&view==='satellite');wind.setActive(mapOpen&&view==='wind');
   if(active){displayControls();if(map)requestAnimationFrame(()=>{if(active){map.invalidateSize({pan:false});nameLayout()}});refresh()}
  }
- function refreshSelected(force=false){if(!mapOpen)return;return view==='wind'?wind.refresh(force):view==='satellite'?satellite.refresh(force):view==='radar'?radar.refresh(force):view==='forecast'?forecast.refresh(force):refresh(force)}
+ function refreshSelected(force=false){if(!mapOpen)return;return view==='unified'?unified.refresh(force):view==='wind'?wind.refresh(force):view==='satellite'?satellite.refresh(force):view==='radar'?radar.refresh(force):view==='forecast'?forecast.refresh(force):refresh(force)}
  function show(mode){
   mapOpen=mode==='map';panel.hidden=!mapOpen;$('dashboard-panel').hidden=mapOpen;
   tabs.forEach(t=>{const chosen=t.id==='view-'+mode;t.setAttribute('aria-selected',String(chosen));t.tabIndex=chosen?0:-1});

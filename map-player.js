@@ -3,11 +3,12 @@ export function setMapMessage(element,message,state='normal'){
  element.textContent=message;element.title=message;
  element.setAttribute?.('data-status',message?state:'normal');
 }
-export function setupMapPlayer({prefix,format,interval=600,concurrency=4}){
+export function setupMapPlayer({prefix,format,interval=600,concurrency=4,renderData}){
  const $=suffix=>document.getElementById(prefix+'-'+suffix);
  const stage=$('stage'),time=$('time'),progress=$('progress'),slider=$('slider'),once=$('play'),loop=$('loop'),prev=$('prev'),next=$('next');
  let frames=[],entries=new Map(),index=0,shownTime=null,mode=null,timer=null,generation=0,inFlight=0,shownImage=null,fadeTimer=null;
- const current=()=>frames[index],entry=f=>f&&entries.get(f.url);
+ const key=f=>f.url||"data:"+f.time;
+ const current=()=>frames[index],entry=f=>f&&entries.get(key(f));
  const readyIndices=()=>frames.flatMap((f,i)=>entry(f)?.state==='ready'?[i]:[]);
  const counts=()=>{let ready=0,failed=0;for(const e of entries.values()){if(e.state==='ready')ready++;if(e.state==='failed')failed++}return {ready,failed}};
  function controls(){
@@ -34,7 +35,7 @@ export function setupMapPlayer({prefix,format,interval=600,concurrency=4}){
   const f=current(),e=entry(f);
   if(e?.state==='ready'){
    const img=e.img;
-   if(img!==shownImage){
+   if(!f.url){renderData?.(f)}else if(img!==shownImage){
     clearTimeout(fadeTimer);fadeTimer=null;
     const old=shownImage;shownImage=img;
     if(old&&mode){
@@ -86,12 +87,12 @@ export function setupMapPlayer({prefix,format,interval=600,concurrency=4}){
  }
  function setFrames(list,position=0){
   stop();cancelPending();const old=entries;frames=list;entries=new Map();
-  for(const f of frames){const e=old.get(f.url);entries.set(f.url,e?.state==='ready'?e:{state:'queued',img:null})}
+  for(const f of frames){const e=old.get(key(f));entries.set(key(f),!f.url?{state:'ready',img:null}:e?.state==='ready'?e:{state:'queued',img:null})}
   shownTime=null;clearVisual();time.textContent='—';index=0;seek(position);controls();
  }
  slider.oninput=()=>{const value=Number(slider.value);stop();seek(value)};
  prev.onclick=()=>{stop();seek(index-1)};next.onclick=()=>{stop();seek(index+1)};
  once.onclick=()=>start('once');loop.onclick=()=>start('loop');
  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')stop()});controls();
- return {clear,setFrames,stop,get frames(){return frames},get selectedTime(){return current()?.time??null},get shownTime(){return shownTime},get hasFailures(){return counts().failed>0},matches(list){return list.length===frames.length&&list.every((f,i)=>f.url===frames[i].url)}};
+ return {clear,setFrames,stop,get frames(){return frames},get selectedTime(){return current()?.time??null},get shownTime(){return shownTime},get hasFailures(){return counts().failed>0},matches(list){return list.length===frames.length&&list.every((f,i)=>key(f)===key(frames[i]))}};
 }
