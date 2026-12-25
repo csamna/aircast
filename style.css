@@ -340,3 +340,12 @@ footer details>div{margin-top:6px}
 .wind-grid-arrow>span{transition:background-color 150ms ease-out}
 .hourly,.aq-days,.forecast-graph-scroll{overflow-anchor:none}
 @media(prefers-reduced-motion:reduce){.map-frame-incoming{animation:none}.wind-grid-arrow,.wind-grid-arrow>span{transition:none}}
+
+/* Loading feedback uses the existing status line; completed timestamps stay muted. */
+:root{--status-loading:#1768ae;--status-error:#b13932}
+:root[data-theme=dark]{--status-loading:#86c5ff;--status-error:#ff9b91}
+#status[data-status=loading],.muted[data-status=loading]{color:var(--status-loading);font-weight:700}
+#status[data-status=error],.muted[data-status=error]{color:var(--status-error);font-weight:650}
+[data-status=loading]::before{content:"";display:inline-block;width:.68em;height:.68em;box-sizing:border-box;border:1.5px solid currentColor;border-right-color:transparent;border-radius:50%;margin-inline-end:.42em;vertical-align:-.02em;animation:status-spin .85s linear infinite}
+@keyframes status-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){[data-status=loading]::before{animation:none}}

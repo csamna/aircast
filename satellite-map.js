@@ -34,11 +34,11 @@ export function setupSatelliteMap({getProxy,read,write}){
  async function refresh(force=false){
   if(!active)return;const proxy=getProxy();
   if(proxy!==proxyKey){proxyKey=proxy;cache.clear();serial++;loading=null;player.clear();setMapMessage(latest,'')}
-  if(!proxy){setMapMessage(status,'중계 서버 주소를 설정해 주세요.');return}
+  if(!proxy){setMapMessage(status,'중계 서버 주소를 설정해 주세요.','error');return}
   if(loading)return loading;
   const key=area+'/'+kind,old=cache.get(key),target=player.selectedTime;
   if(!force&&old&&Date.now()-old.at<TTL){if(!player.frames.length)show(old.frames);return}
-  const id=++serial,a=area,k=kind;setMapMessage(status,'위성 영상 목록 불러오는 중…');
+  const id=++serial,a=area,k=kind;setMapMessage(status,'위성 영상 목록 불러오는 중…','loading');
   const work=(async()=>{try{
    const r=await fetch(satelliteMapURL(proxy,a,k),{signal:AbortSignal.timeout(20000)});
    if(r.status===400||r.status===404)throw Error('Worker 업데이트 필요');
@@ -47,7 +47,7 @@ export function setupSatelliteMap({getProxy,read,write}){
    if(id!==serial)return;cache.set(key,{frames,at:Date.now()});if(!active)return;
    if(player.matches(frames)&&(!force||!player.hasFailures)){setMapMessage(status,'');return}
    show(frames,old&&target!==old.frames.at(-1).time?target:null);
-  }catch(e){if(id===serial&&active)setMapMessage(status,(old?'이전 조회 자료 · ':'')+(e?.message||'영상 조회 실패'))}
+  }catch(e){if(id===serial&&active)setMapMessage(status,(old?'이전 조회 자료 · ':'')+(e?.message||'영상 조회 실패'),'error')}
   finally{if(id===serial)loading=null}})();loading=work;return work;
  }
  buttons.forEach(b=>b.onclick=()=>{const a=b.dataset.satelliteArea||area,k=b.dataset.satelliteKind||kind;if(!AREAS.includes(a)||!KINDS.includes(k)||(a===area&&k===kind))return;area=a;kind=k;write('satelliteMapArea',a);write('satelliteMapKind',k);serial++;loading=null;player.clear();setMapMessage(latest,'');controls();void refresh()});

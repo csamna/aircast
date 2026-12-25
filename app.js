@@ -1,10 +1,11 @@
+import {setMapMessage} from './map-player.js';
 import {setupAirMap} from './air-map.js';
 import {historyHours,historyDays,historicalRows,historyAir,historyWeather,historyWeatherDays,historyAirDays,asosStation} from './history.js';
 import {kasiSupported,selectSun} from './sun-data.js';
 import {hourlyModes,restoreHourlyModes,hourlyTimeline,dailyTimeline,maxProbability,graphMarkup,graphReadout,graphIndexAt,graphPointX,alignHistoryCards,alignGraphStart} from './hourly-graphs.js';
 import {airSourceKeys,restoreCurrentAir,updateCurrentAir,currentAirView} from './air-cache.js';
 const DEFAULT_PROXY='https://aircast-api.csam-na.workers.dev';
-const VERSION='0.1.151', $=id=>document.getElementById(id), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const VERSION='0.1.152', $=id=>document.getElementById(id), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const defaults=[{id:'seoul',name:'서울 서대문구',lat:37.5791,lon:126.9368,station:'서대문구',area:'1100000000'},{id:'busan',name:'부산',lat:35.1796,lon:129.0756,station:'',area:'2600000000'},{id:'jeju',name:'제주',lat:33.4996,lon:126.5312,station:'',area:'5000000000'}];
 const catalog={weather:'현재 날씨',air:'미세먼지',hourly:'시간별 날씨',airHourly:'시간별 미세먼지',combinedHourly:'시간별 종합 예보',airDaily:'일별 미세먼지',combinedDaily:'일별 종합 예보',pollen:'꽃가루',week:'일별 날씨',sun:'일출·일몰'};
 function read(key,fallback){try{return JSON.parse(localStorage.getItem('aircast:'+key))??fallback}catch{return fallback}}
@@ -428,8 +429,8 @@ function render(){
   scheduleDailyAlignment();
  };
  const last=data.savedAt?new Date(data.savedAt).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'}):'';
- $('status').textContent=busy?'갱신 중…':errors.length?(data.savedAt?'일부 실패 · 저장 자료 '+last:'연결 실패 · 다시 시도해 주세요'):last?'갱신 '+last:'데이터 없음';
- if(data.cached&&!busy)$('status').textContent=data.savedAt?'일부 자료 갱신 실패 · 카드별 자료 상태 확인':'연결 실패 · 다시 시도해 주세요';
+ setMapMessage($('status'),busy?'갱신 중…':errors.length?(data.savedAt?'일부 실패 · 저장 자료 '+last:'연결 실패 · 다시 시도해 주세요'):last?'갱신 '+last:'데이터 없음',busy?'loading':errors.length?'error':'normal');
+ if(data.cached&&!busy)setMapMessage($('status'),data.savedAt?'일부 자료 갱신 실패 · 카드별 자료 상태 확인':'연결 실패 · 다시 시도해 주세요','error');
  $('refresh').disabled=busy;
 }
 async function json(url,timeout=12000){const r=await fetch(url,{signal:AbortSignal.timeout(timeout)});if(!r.ok)throw Error('HTTP '+r.status);let x=await r.json();if(x.error)throw Error(x.reason||x.error);return x}
@@ -463,7 +464,7 @@ function choose(id){current=id;persist();$('locationDialog').close();refresh()}
 function addPlace(p){places.push(p);choose(p.id)}
 function showLocations(){const el=$('places');el.replaceChildren();for(const p of places){let row=document.createElement('div');row.className='placeRow';let b=document.createElement('button');b.textContent=(p.id===current?'✓ ':'')+p.name;b.onclick=()=>choose(p.id);row.append(b);if(places.length>1){let d=document.createElement('button');d.textContent='삭제';d.onclick=()=>{places=places.filter(x=>x.id!==p.id);if(current===p.id){current=places[0].id;refresh()}persist();showLocations()};row.append(d)}el.append(row)}}
 $('locationBtn').onclick=()=>{showLocations();$('locationDialog').showModal()};
-$('gpsBtn').onclick=()=>{if(!navigator.geolocation){$('status').textContent='GPS를 사용할 수 없습니다';return}$('status').textContent='위치 확인 중…';gpsPending=true;navigator.geolocation.getCurrentPosition(pos=>{gpsPending=false;const p={id:'gps',name:'현재 위치',lat:+pos.coords.latitude.toFixed(3),lon:+pos.coords.longitude.toFixed(3),station:'',area:''};try{localStorage.removeItem('aircast:cache:gps')}catch{}if(places.some(x=>x.id==='gps'))places=places.map(x=>x.id==='gps'?p:x);else places.push(p);choose('gps')},()=>{gpsPending=false;$('status').textContent='위치 권한 없음 · 지역을 선택하세요'},{timeout:10000,maximumAge:300000})};
+$('gpsBtn').onclick=()=>{if(!navigator.geolocation){setMapMessage($('status'),'GPS를 사용할 수 없습니다','error');return}setMapMessage($('status'),'위치 확인 중…','loading');gpsPending=true;navigator.geolocation.getCurrentPosition(pos=>{gpsPending=false;const p={id:'gps',name:'현재 위치',lat:+pos.coords.latitude.toFixed(3),lon:+pos.coords.longitude.toFixed(3),station:'',area:''};try{localStorage.removeItem('aircast:cache:gps')}catch{}if(places.some(x=>x.id==='gps'))places=places.map(x=>x.id==='gps'?p:x);else places.push(p);choose('gps')},()=>{gpsPending=false;setMapMessage($('status'),'위치 권한 없음 · 지역을 선택하세요','error')},{timeout:10000,maximumAge:300000})};
 $('manualForm').onsubmit=e=>{e.preventDefault();addPlace({id:crypto.randomUUID(),name:$('manualName').value.trim(),lat:+$('lat').value,lon:+$('lon').value,station:'',area:''})};
 $('searchForm').onsubmit=async e=>{e.preventDefault();let el=$('searchResults');el.textContent='검색 중…';try{const j=await json('https://geocoding-api.open-meteo.com/v1/search?'+new URLSearchParams({name:$('query').value,count:8,language:'ko',format:'json'}));el.replaceChildren();for(const r of j.results||[]){let row=document.createElement('div');row.className='placeRow';let b=document.createElement('button');b.textContent=[r.name,r.admin1,r.country].filter(Boolean).join(' · ');b.onclick=()=>addPlace({id:crypto.randomUUID(),name:r.name,lat:r.latitude,lon:r.longitude,station:'',area:''});row.append(b);el.append(row)}if(!el.children.length)el.textContent='검색 결과 없음. 좌표로 추가할 수 있어요.'}catch{el.textContent='검색 실패. 좌표로 추가할 수 있어요.'}};
 // Settings panels remain mounted so switching tabs preserves all unsaved controls.

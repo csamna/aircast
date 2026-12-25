@@ -68,15 +68,14 @@ export function setupWindMap({loadLeaflet}){
  function start(k){if(mode===k){stop();return}if(frames.length<2)return;stop();mode=k;seek(0);schedule()}
  async function refresh(force=false){
   if(!active)return;if(loading)return loading;
-  const id=++serial;const work=(async()=>{try{
+  const id=++serial;setMapMessage(status,'바람 예보 불러오는 중…','loading');const work=(async()=>{try{
    await ensureMap();if(!active||id!==serial||!map)return;map.invalidateSize({pan:false});
-   if(!force&&frames.length&&Date.now()-loadedAt<TTL){render();return}
-   setMapMessage(status,'바람 예보 불러오는 중…');
+   if(!force&&frames.length&&Date.now()-loadedAt<TTL){setMapMessage(status,'');render();return}
    const r=await fetch(windURL(),{signal:AbortSignal.timeout(25000)});if(!r.ok)throw Error('바람 예보 연결 실패');
    const result=validateWind(await r.json());if(!result)throw Error('유효한 바람 예보 없음');
    if(id!==serial||!active)return;
    stop();frames=result;index=0;loadedAt=Date.now();setMapMessage(status,'');render();
-  }catch(e){if(id===serial&&active)setMapMessage(status,(frames.length?'이전 예보 · ':'')+(e?.message||'바람 예보 조회 실패'))}
+  }catch(e){if(id===serial&&active)setMapMessage(status,(frames.length?'이전 예보 · ':'')+(e?.message||'바람 예보 조회 실패'),'error')}
   finally{if(id===serial)loading=null}})();loading=work;return work;
  }
  slider.oninput=()=>{const i=Number(slider.value);stop();seek(i)};prev.onclick=()=>{stop();seek(index-1)};next.onclick=()=>{stop();seek(index+1)};once.onclick=()=>start('once');loop.onclick=()=>start('loop');

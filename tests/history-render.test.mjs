@@ -5,11 +5,12 @@ import * as hist from '../history.js';
 import * as graph from '../hourly-graphs.js';
 import * as air from '../air-cache.js';
 import * as sun from '../sun-data.js';
+import {setMapMessage} from '../map-player.js';
 const text=fs.readFileSync(new URL('../app.js',import.meta.url),'utf8');
 const code=text.slice(0,text.indexOf('async function json(')).replace(/^import .*;\n/gm,'');
 const els=new Map(),el=id=>{if(!els.has(id))els.set(id,{textContent:'',innerHTML:'',dataset:{},querySelectorAll:()=>[]});return els.get(id)};
 const clock=Date.parse('2026-12-25T00:30:00+09:00'),RealDate=Date;
-const ctx={...hist,...graph,...air,...sun,localStorage:{getItem:()=>null,setItem:()=>{}},matchMedia:()=>({matches:false,addEventListener(){}}),document:{documentElement:{dataset:{},style:{setProperty(){}}},getElementById:el},window:{addEventListener(){}},requestAnimationFrame:()=>1,Date:class extends RealDate{constructor(...a){super(...(a.length?a:[clock]))}static now(){return clock}},Intl,console};
+const ctx={setMapMessage,...hist,...graph,...air,...sun,localStorage:{getItem:()=>null,setItem:()=>{}},matchMedia:()=>({matches:false,addEventListener(){}}),document:{documentElement:{dataset:{},style:{setProperty(){}}},getElementById:el},window:{addEventListener(){}},requestAnimationFrame:()=>1,Date:class extends RealDate{constructor(...a){super(...(a.length?a:[clock]))}static now(){return clock}},Intl,console};
 vm.createContext(ctx);
 vm.runInContext(code+'\ndata={};render();',ctx);
 assert.match(el('dashboard').innerHTML,/시간별 날씨/);
@@ -58,3 +59,4 @@ for(const cls of ['hour','aq-day']){
   assert.equal(light.size,7);assert.equal(dark.size,7);
 }
 console.log('PASS: seven distinct day colors, both themes and all card types, 7-day cycle across year boundary');
+

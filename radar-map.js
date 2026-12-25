@@ -35,11 +35,11 @@ export function setupRadarMap({getProxy,read,write}){
  async function refresh(force=false){
   if(!active)return;const proxy=getProxy();
   if(proxy!==proxyKey){proxyKey=proxy;cache={};requestId++;loading=null;player.clear();setMapMessage(latest,'');controls()}
-  if(!proxy){setMapMessage(status,'중계 서버 주소를 설정해 주세요.');return}
+  if(!proxy){setMapMessage(status,'중계 서버 주소를 설정해 주세요.','error');return}
   if(loading)return loading;
   const old=cache[kind],target=player.selectedTime;
   if(!force&&old&&Date.now()-old.loadedAt<TTL){if(!player.frames.length)useData(old.data,target);return}
-  const id=++requestId,k=kind;setMapMessage(status,'레이더 관측 목록 불러오는 중…');
+  const id=++requestId,k=kind;setMapMessage(status,'레이더 관측 목록 불러오는 중…','loading');
   const work=(async()=>{try{
    const r=await fetch(radarMapURL(proxy,k),{signal:AbortSignal.timeout(32000)});
    if(r.status===400||r.status===404)throw Error('Cloudflare 중계 서버 업데이트가 필요합니다.');
@@ -48,7 +48,7 @@ export function setupRadarMap({getProxy,read,write}){
    if(id!==requestId)return;cache[k]={data,loadedAt:Date.now()};if(!active)return;
    if(player.matches(series(data))&&(!force||!player.hasFailures)){setMapMessage(status,'');return}
    useData(data,old&&target!==old.data.frames.at(-1)?target:null);
-  }catch(e){if(id===requestId&&active){setMapMessage(status,(old?'이전 조회 자료 · ':'')+(e?.message||'영상 조회 실패'));controls()}}
+  }catch(e){if(id===requestId&&active){setMapMessage(status,(old?'이전 조회 자료 · ':'')+(e?.message||'영상 조회 실패'),'error');controls()}}
   finally{if(id===requestId)loading=null}})();loading=work;return work;
  }
  buttons.forEach(b=>b.onclick=()=>{const k=b.dataset.radarKind;if(k===kind||!['hsr','snow'].includes(k))return;kind=k;write('radarMapKind',kind);requestId++;loading=null;player.clear();setMapMessage(latest,'');controls();void refresh()});

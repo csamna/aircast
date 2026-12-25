@@ -47,7 +47,7 @@ export function setupForecastMap({getProxy,read,write}){
  function series(){return (cache?.data.series[region]?.[pollutant]||[]).map(f=>({...f,alt:(region==='korea'?'한반도':'동아시아')+' '+(pollutant==='pm10'?'PM10':'PM2.5')+' '+forecastStamp(f.time)+' KST 예측모델'}))}
  function selectSeries(target=Date.now()){
   const frames=series();controls();
-  if(!frames.length){player.clear();setMapMessage(status,'선택한 예측 영상이 제공되지 않습니다.');return}
+  if(!frames.length){player.clear();setMapMessage(status,'선택한 예측 영상이 제공되지 않습니다.','error');return}
   setMapMessage(issue,'발표 '+forecastStamp(cache.data.issuedAt)+' KST');setMapMessage(status,'');player.setFrames(frames,closestForecastFrame(frames,target));
  }
  function choose(r,p){
@@ -60,9 +60,9 @@ export function setupForecastMap({getProxy,read,write}){
   const proxy=getProxy();
   if(proxy!==proxyKey){proxyKey=proxy;cache=null;loading=null;requestId++;player.clear();setMapMessage(issue,'');controls()}
   if(loading)return loading;
-  if(!proxy){setMapMessage(status,'중계 서버 주소를 설정해 주세요.');return}
+  if(!proxy){setMapMessage(status,'중계 서버 주소를 설정해 주세요.','error');return}
   if(!force&&cache&&Date.now()-cache.loadedAt<TTL){if(!player.frames.length)selectSeries();return}
-  const id=++requestId;setMapMessage(status,'예측 영상 목록 불러오는 중…');
+  const id=++requestId;setMapMessage(status,'예측 영상 목록 불러오는 중…','loading');
   let work;work=(async()=>{try{
    const r=await fetch(forecastMapURL(proxy),{signal:AbortSignal.timeout(25000)});
    if(r.status===400||r.status===404)throw Error('Cloudflare 중계 서버 업데이트가 필요합니다.');
@@ -74,7 +74,7 @@ export function setupForecastMap({getProxy,read,write}){
    if(!has(region,pollutant)){region=REGION.find(k=>POLLUTANT.some(p=>has(k,p)))||region;pollutant=POLLUTANT.find(k=>has(region,k))||pollutant}
    if(same&&player.matches(series())&&(!force||!player.hasFailures)){setMapMessage(status,'');controls();return}
    selectSeries(target);
-  }catch(e){if(id!==requestId||!active)return;setMapMessage(status,(cache?'이전 발표 자료 · ':'')+(e?.message||'영상 조회 실패'));controls()}
+  }catch(e){if(id!==requestId||!active)return;setMapMessage(status,(cache?'이전 발표 자료 · ':'')+(e?.message||'영상 조회 실패'),'error');controls()}
   finally{if(id===requestId)loading=null}})();loading=work;return work;
  }
  buttons.forEach(b=>{b.onclick=()=>{if(b.dataset.forecastRegion)choose(b.dataset.forecastRegion,pollutant);else choose(region,b.dataset.forecastPollutant)}});

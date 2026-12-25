@@ -13,5 +13,6 @@ assert.match(css,/\.map-timeline-state\{[^}]*height:22px/);
 assert.match(css,/\.map-timeline-state small\{[^}]*text-overflow:ellipsis;white-space:nowrap/);
 assert.match(css,/\.map-line-status:not\(:empty\)~small,\.map-line-progress:not\(:empty\)~\.map-line-stamp\{display:none\}/);
 assert.doesNotMatch(html,/<p id="(?:forecast|radar)-map-(?:progress|status)"/);
-const e={};setMapMessage(e,'영상 목록 불러오는 중');assert.equal(e.textContent,e.title);setMapMessage(e,'');assert.equal(e.title,'');
+const e={attrs:{},setAttribute(k,v){this.attrs[k]=v}};setMapMessage(e,'영상 목록 불러오는 중','loading');assert.equal(e.textContent,e.title);assert.equal(e.attrs['data-status'],'loading');setMapMessage(e,'조회 실패','error');assert.equal(e.attrs['data-status'],'error');setMapMessage(e,'');assert.equal(e.title,'');assert.equal(e.attrs['data-status'],'normal');
+assert.match(css,/\[data-status=loading\]::before\{[^}]*animation:status-spin/);assert.match(css,/prefers-reduced-motion:reduce\)\{\[data-status=loading\]::before\{animation:none/);
 console.log('PASS: two maps use the existing fixed-height timeline slot; loading, progress and issue are exclusive; no conditional status rows');

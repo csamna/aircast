@@ -1,3 +1,4 @@
+import {setMapMessage} from './map-player.js';
 import {setupSatelliteMap} from './satellite-map.js';
 import {setupWindMap} from './wind-map.js';
 import {setupRadarMap} from './radar-map.js';
@@ -108,7 +109,7 @@ export function setupAirMap({getProxy,getScale,getPlace,read,write,onDashboard})
   }
   nameLayout();
   const data=cache.data,fetched=new Date(data.fetchedAt).toLocaleTimeString('ko-KR',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit'});
-  status.textContent='에어코리아 실측 · '+summary.valid+'개소'+(summary.old?' · 이전 '+summary.old+'개소':'')+(summary.missing?' · 미제공 '+summary.missing+'개소':'')+' · 조회 '+fetched+(data.received>data.matched?' · 좌표 미확인 '+(data.received-data.matched)+'개 제외':'');
+  setMapMessage(status,'에어코리아 실측 · '+summary.valid+'개소'+(summary.old?' · 이전 '+summary.old+'개소':'')+(summary.missing?' · 미제공 '+summary.missing+'개소':'')+' · 조회 '+fetched+(data.received>data.matched?' · 좌표 미확인 '+(data.received-data.matched)+'개 제외':''));
  }
  async function refresh(force=false){
   if(!active)return;const proxy=getProxy();displayControls();
@@ -116,7 +117,7 @@ export function setupAirMap({getProxy,getScale,getPlace,read,write,onDashboard})
   if(cache?.proxy!==proxy){cache=null;markers?.clearLayers();markerEntries=[]}
   if(!force&&cache&&Date.now()-cache.loadedAt<TTL){render();return;}
   const id=++serial;requestProxy=proxy;
-  status.textContent='에어코리아 자료 불러오는 중…';
+  setMapMessage(status,'에어코리아 자료 불러오는 중…','loading');
   const work=(async()=>{
    try{
     await ensureMap();if(id!==serial||!active||!map)return;
@@ -129,7 +130,7 @@ export function setupAirMap({getProxy,getScale,getPlace,read,write,onDashboard})
     if(!validMapPayload(data))throw Error('유효한 에어코리아 측정소 자료가 없습니다.');
     if(id!==serial)return;
     cache={proxy,data,loadedAt:Date.now()};render();
-   }catch(e){if(id===serial){if(cache){render();status.textContent+=' · 갱신 실패'}else status.textContent=e?.name==='TypeError'?'네트워크 연결을 확인해 주세요.':e?.name==='TimeoutError'?'지도 자료 응답 시간이 초과되었습니다.':e?.message||'지도 자료를 불러오지 못했습니다.'}}
+   }catch(e){if(id===serial){if(cache){render();setMapMessage(status,status.textContent+' · 갱신 실패','error')}else setMapMessage(status,e?.name==='TypeError'?'네트워크 연결을 확인해 주세요.':e?.name==='TimeoutError'?'지도 자료 응답 시간이 초과되었습니다.':e?.message||'지도 자료를 불러오지 못했습니다.','error')}}
    finally{if(id===serial)loading=null}
   })();loading=work;return work;
  }
@@ -150,7 +151,7 @@ export function setupAirMap({getProxy,getScale,getPlace,read,write,onDashboard})
  document.querySelectorAll('[data-map-view]').forEach(b=>b.onclick=()=>selectMapView(b.dataset.mapView,true));
  selectMapView(view);
  tabs.forEach((t,i)=>{t.onclick=()=>show(i?'map':'dashboard');t.onkeydown=e=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){e.preventDefault();const idx=e.key==='Home'?0:e.key==='End'?1:1-i;show(idx?'map':'dashboard');tabs[idx].focus()}}});
- document.querySelectorAll('[data-map-pollutant]').forEach(b=>b.onclick=()=>{pollutant=b.dataset.mapPollutant;write('mapPollutant',pollutant);render()});
+ document.querySelectorAll('[data-map-pollutant]').forEach(b=>b.onclick=()=>{pollutant=b.dataset.mapPollutant;write('mapPollutant',pollutant);render();if(loading)setMapMessage(status,'에어코리아 자료 불러오는 중…','loading')});
  $('map-nation').onclick=nationwide;$('map-local').onclick=nearPlace;
  return {isActive:()=>mapOpen,refresh:refreshSelected,update:()=>{if(mapOpen){if(active)displayControls();refreshSelected()}}};
 }

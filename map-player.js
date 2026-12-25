@@ -1,5 +1,8 @@
 // Shared, bounded image preloader and player. Only the active series is kept in memory.
-export function setMapMessage(element,message){element.textContent=message;element.title=message}
+export function setMapMessage(element,message,state='normal'){
+ element.textContent=message;element.title=message;
+ element.setAttribute?.('data-status',message?state:'normal');
+}
 export function setupMapPlayer({prefix,format,interval=600,concurrency=4}){
  const $=suffix=>document.getElementById(prefix+'-'+suffix);
  const stage=$('stage'),time=$('time'),progress=$('progress'),slider=$('slider'),once=$('play'),loop=$('loop'),prev=$('prev'),next=$('next');
@@ -14,12 +17,11 @@ export function setupMapPlayer({prefix,format,interval=600,concurrency=4}){
    const playing=mode===key;button.disabled=!canPlay;button.textContent=playing?'❚❚ 정지':icon+(key==='once'?' 1회':' 반복');button.setAttribute('aria-label',playing?label+' 정지':label);button.setAttribute('aria-pressed',String(playing));
   }
   prev.disabled=!total||index===0;next.disabled=!total||index===total-1;
-  if(!total)progress.textContent='';
-  else if(!settled)progress.textContent='영상 준비 '+(ready+failed)+'/'+total+(failed?' · 실패 '+failed+'장':'');
-  else if(failed)progress.textContent='영상 '+ready+'/'+total+'장 준비 · '+failed+'장 로딩 실패 (새로고침하여 재시도)';
-  else progress.textContent='';
-  if(entry(current())?.state==='failed')progress.textContent=(progress.textContent?progress.textContent+' · ':'')+'선택한 영상 표시 불가';
-  progress.title=progress.textContent;
+  let message='',state='normal';
+  if(total&&!settled){message='영상 준비 '+(ready+failed)+'/'+total+(failed?' · 실패 '+failed+'장':'');state='loading'}
+  else if(total&&failed){message='영상 '+ready+'/'+total+'장 준비 · '+failed+'장 로딩 실패 (새로고침하여 재시도)';state='error'}
+  if(entry(current())?.state==='failed')message+=(message?' · ':'')+'선택한 영상 표시 불가';
+  setMapMessage(progress,message,state);
   stage.setAttribute('aria-busy',String(!!current()&&['queued','loading'].includes(entry(current())?.state)));
  }
  function stop(){mode=null;clearTimeout(timer);timer=null;controls()}
