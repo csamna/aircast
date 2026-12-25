@@ -305,11 +305,11 @@ footer details>div{margin-top:6px}
 .map-show-names .map-name-suppressed .map-station-name{visibility:hidden}
 
 /* Forecast images: native source layout, no filters, crop, overlays or recolouring. */
-#map-observed-panel[hidden],#map-forecast-panel[hidden],#map-radar-panel[hidden]{display:none!important}
+#map-observed-panel[hidden],#map-forecast-panel[hidden],#map-radar-panel[hidden],#map-satellite-panel[hidden],#map-wind-panel[hidden]{display:none!important}
 .map-type-tabs{display:flex;width:fit-content;max-width:100%;margin:0 0 10px}
 .map-type-tabs button{white-space:normal}
-#forecast-map-stage,#radar-map-stage{height:clamp(310px,65vh,780px);display:flex;align-items:center;justify-content:center;border-radius:10px;background:var(--bg);overflow:hidden}
-#forecast-map-stage img,#radar-map-stage img{display:block;max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain}
+#forecast-map-stage,#radar-map-stage,#satellite-map-stage{height:clamp(310px,65vh,780px);display:flex;align-items:center;justify-content:center;border-radius:10px;background:var(--bg);overflow:hidden}
+#forecast-map-stage img,#radar-map-stage img,#satellite-map-stage img{display:block;max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain}
 .forecast-map-timeline{display:grid;grid-template-columns:max-content minmax(0,1fr);align-items:center;gap:10px;height:22px;min-height:22px;margin:10px 0 6px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .forecast-map-timeline strong{font-size:14px;line-height:22px}.forecast-map-timeline small{font-size:11px;line-height:22px}
 .map-timeline-state{min-width:0;height:22px;overflow:hidden;text-align:right}
@@ -317,10 +317,17 @@ footer details>div{margin-top:6px}
 .map-timeline-state small:empty,.map-line-status:not(:empty)~small,.map-line-progress:not(:empty)~.map-line-stamp{display:none}
 .forecast-map-controls{display:grid;grid-template-columns:56px 60px minmax(0,1fr) 32px 32px;align-items:center;gap:6px}
 .forecast-map-controls button{height:40px;padding:0;font-size:17px;min-width:0}
-#forecast-map-slider,#radar-map-slider{width:100%;min-width:0;accent-color:var(--accent);padding:0;margin:0;cursor:pointer}
+#forecast-map-slider,#radar-map-slider,#satellite-map-slider,#wind-map-slider{width:100%;min-width:0;accent-color:var(--accent);padding:0;margin:0;cursor:pointer}
 .forecast-map-source{border-top:1px solid var(--line);margin-top:10px;padding-top:7px;line-height:1.6}
-@media(max-width:480px){#forecast-map-stage,#radar-map-stage{height:clamp(280px,55vh,520px)}.forecast-map-controls{gap:4px}}
+@media(max-width:480px){#forecast-map-stage,#radar-map-stage,#satellite-map-stage{height:clamp(280px,55vh,520px)}.forecast-map-controls{gap:4px}}
 
 
 .forecast-map-controls button[id$="-play"],.forecast-map-controls button[id$="-loop"]{font-size:12px;white-space:nowrap}
 .forecast-map-controls button[aria-pressed="true"]{background:var(--accent);color:#fff;border-color:var(--accent)}
+
+.map-type-tabs button{min-width:0;flex:1 1 auto}
+@media(max-width:480px){.map-type-tabs{width:100%}.map-type-tabs button{font-size:11px;padding:7px 4px;word-break:keep-all}}
+#wind-map-stage{height:clamp(310px,65vh,780px);border-radius:10px;background:var(--bg);overflow:hidden;isolation:isolate}
+@media(max-width:480px){#wind-map-stage{height:clamp(280px,55vh,520px)}}
+.wind-legend{margin:8px 0 10px}.leaflet-container .wind-grid-icon{border:0;background:none;display:grid;place-items:center}
+.wind-grid-arrow{display:block;font-family:Arial,sans-serif;font-weight:900;line-height:1;text-shadow:0 0 2px white,0 0 3px white,1px 1px white,-1px -1px white;transform-origin:center}

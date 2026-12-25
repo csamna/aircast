@@ -223,7 +223,41 @@ async function radarMap(req,u,env,ctx){
  }catch(e){return reply({error:'Radar map unavailable',diagnostic:safeError(e)},502)}
 }
 
+// GK2A public image manifest, preserving its published paths and observation timestamps.
+const SAT_PAGE='https://www.weather.go.kr/w/wnuri-img/rest/sat/images/gk2a.do';
+export function satelliteManifest(rows,area,kind,now=Date.now()){
+ if(!['ko020lc','ea020lc'].includes(area)||!['rgb-cs','ir105'].includes(kind)||!Array.isArray(rows))return null;
+ const found=new Map(),region=area.slice(0,2).toUpperCase(),resolution=kind==='rgb-cs'?'005':'020';
+ for(const row of rows){
+  const tm=row?.tm;if(typeof tm!=='string'||!/^\d{12}$/.test(tm)||typeof row.url!=='string')continue;
+  const time=Date.parse(tm.slice(0,4)+'-'+tm.slice(4,6)+'-'+tm.slice(6,8)+'T'+tm.slice(8,10)+':'+tm.slice(10,12)+':00+09:00');
+  if(!Number.isFinite(time)||radarKstStamp(time)!==tm||time>now+60000||time<now-5*3600000)continue;
+  const utc=new Date(time).toISOString().slice(0,16).replace(/\D/g,''),stem='/w/repositary/image/sat/gk2a/'+region+'/gk2a_ami_le1b_'+kind+'_'+area.slice(0,2)+resolution+'lc_'+utc;
+  const allowed=kind==='rgb-cs'?[stem+'.thn.jpg',stem+'.jpg']:[stem+'.png',stem+'.thn.png'];if(!allowed.includes(row.url))continue;
+  found.set(time,{tm,path:row.url});
+ }
+ let frames=[...found].sort((a,b)=>a[0]-b[0]);
+ if(!frames.length||frames.at(-1)[0]<now-60*60000)return null;
+ // Keep the latest image and at most 13 observations; sample every other KO frame.
+ if(area==='ko020lc')frames=frames.reverse().filter((_,i)=>i%2===0).reverse();
+ return {source:'KMA-GK2A',area,kind,fetchedAt:now,frames:frames.slice(-13).map(x=>x[1])};
+}
+async function satelliteMap(req,u,env,ctx){
+ const area=u.searchParams.get('area')||'ko020lc',kind=u.searchParams.get('kind')||'rgb-cs';
+ if(!['ko020lc','ea020lc'].includes(area)||!['rgb-cs','ir105'].includes(kind))return reply({error:'Invalid satellite selection'},400);
+ const cache=caches.default,key=new Request(u.origin+'/cache/satellite-map-v1/'+area+'/'+kind),cached=await cache.match(key);if(cached)return cached;
+ if(env.API_LIMIT){const lim=await env.API_LIMIT.limit({key:req.headers.get('CF-Connecting-IP')||'unknown'});if(!lim.success)return reply({error:'Rate limit'},429)}
+ try{
+  const url=new URL(SAT_PAGE);url.search=new URLSearchParams({mapType:'img',area,data:kind,tm:'',leaflet:'0',kmap:'0',unit:'km/h'});
+  const r=await fetch(url,{signal:AbortSignal.timeout(12000),headers:{Accept:'application/json'}});
+  if(!r.ok)throw Error('HTTP '+r.status);
+  const raw=await r.text();if(raw.length>500000)throw Error('Invalid API response');
+  const data=satelliteManifest(JSON.parse(raw),area,kind);if(!data)return reply({error:'Recent satellite observations unavailable'},502);
+  const response=reply(data);response.headers.set('Cache-Control','public, max-age=120');ctx.waitUntil(cache.put(key,response.clone()));return response;
+ }catch(e){return reply({error:'Satellite map unavailable',diagnostic:safeError(e)},502)}
+}
 export default {async fetch(req,env,ctx){const u=new URL(req.url);if(req.method==='OPTIONS')return new Response(null,{headers:headers()});if(req.method!=='GET'||u.pathname!=='/api')return reply({error:'Not found'},404);
+ if(u.searchParams.get('satelliteMap')==='1')return satelliteMap(req,u,env,ctx);
  if(u.searchParams.get('radarMap')==='1')return radarMap(req,u,env,ctx);
  if(!env.DATA_GO_KR_KEY)return reply({error:'DATA_GO_KR_KEY not configured'},503);
  if(u.searchParams.get('forecastMap')==='1')return airForecastMap(req,u,env,ctx);
