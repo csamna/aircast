@@ -155,6 +155,66 @@ async function airMap(req,u,env,ctx){
   response.headers.set('Cache-Control','public, max-age=300');ctx.waitUntil(cache.put(cacheKey,response.clone()));return response;
  }catch(e){return reply({error:'Air quality map unavailable',diagnostic:safeError(e)},502)}
 }
+// Accumulate actual nationwide hourly observations. KV is optional and independent
+// of dashboard/legacy map. Never use a station value from another observation hour.
+const AIR_HOUR=3600000,AIR_HISTORY_HOURS=24,AIR_ARCHIVE_PREFIX='air-observation-v1:';
+export function airObservationFrames(stations,now){
+ const byTime=new Map(),min=Math.max(1,Math.ceil(stations.length*.25));
+ for(const station of stations){
+  const t=station.ts;if(!Number.isSafeInteger(t)||t%AIR_HOUR!==0||t>now||t<now-3*AIR_HOUR)continue;
+  const arr=byTime.get(t)||[];arr.push(station);byTime.set(t,arr);
+ }
+ // Exclude isolated delayed readings; retain only real qualifying observations.
+ return [...byTime].filter(([,rows])=>rows.length>=min&&rows.some(s=>s.pm10!==null||s.pm25!==null)).sort((a,b)=>a[0]-b[0]).map(([time,stations])=>({time,stations}));
+}
+const archiveKey=t=>AIR_ARCHIVE_PREFIX+t;
+function airArchiveFrame(frame,t){
+ return frame?.time===t&&Array.isArray(frame.stations)&&frame.stations.length>0&&frame.stations.every(s=>s.ts===t&&typeof s.name==='string'&&Number.isFinite(s.lat)&&Number.isFinite(s.lon)&&s.lat>=32&&s.lat<=39.5&&s.lon>=124&&s.lon<=132)?frame:null;
+}
+const stationKey=s=>[s.region,s.name,s.network,s.lat,s.lon].join('|');
+export function mergeAirArchive(old,latest){
+ if(!old||old.time!==latest.time)return latest;
+ const rows=new Map(old.stations.map(s=>[stationKey(s),s]));
+ for(const s of latest.stations){rows.set(stationKey(s),s)}
+ return {time:latest.time,stations:[...rows.values()]};
+}
+async function storeAirFrames(kv,frames){
+ for(const frame of frames){
+  let old=null;try{old=airArchiveFrame(await kv.get(archiveKey(frame.time),'json'),frame.time)}catch{}
+  const merged=mergeAirArchive(old,frame);
+  if(old&&JSON.stringify(old)===JSON.stringify(merged))continue;
+  await kv.put(archiveKey(frame.time),JSON.stringify(merged),{expirationTtl:48*3600});
+ }
+}
+async function collectAirMap(env,ctx){
+ if(!env.AIR_MAP_HISTORY||!env.DATA_GO_KR_KEY)return;
+ const url=new URL('https://aircast-api.csam-na.workers.dev/api?map=1');
+ const response=await airMap(new Request(url),url,{...env,API_LIMIT:undefined},ctx);
+ if(response.ok){const data=await response.json();await storeAirFrames(env.AIR_MAP_HISTORY,airObservationFrames(data.stations,Date.now()))}
+}
+async function airHistoryMap(req,u,env,ctx){
+ const now=Date.now(),end=Math.floor(now/AIR_HOUR)*AIR_HOUR;
+ const kv=env.AIR_MAP_HISTORY,frames=new Map();
+ let live=null,archiveError=false;
+ try{const r=await airMap(req,u,env,ctx);if(r.ok)live=await r.json()}catch{}
+ const current=live?airObservationFrames(live.stations,now):[];
+ if(kv){
+  const targets=Array.from({length:AIR_HISTORY_HOURS},(_,i)=>end-i*AIR_HOUR);
+  for(let i=0;i<targets.length;i+=6){
+   const batch=targets.slice(i,i+6),results=await Promise.allSettled(batch.map(t=>kv.get(archiveKey(t),'json')));
+   results.forEach((r,j)=>{if(r.status!=='fulfilled'){archiveError=true;return}const f=airArchiveFrame(r.value,batch[j]);if(f)frames.set(f.time,f)});
+  }
+  // Seed a newly configured archive on the first map visit, but do not make
+  // continuous writes for web traffic. Cron updates the observations later.
+  const missing=current.filter(f=>!frames.has(f.time));
+  if(missing.length)ctx.waitUntil(storeAirFrames(kv,missing).catch(()=>{}));
+ }
+ for(const f of current)frames.set(f.time,mergeAirArchive(frames.get(f.time),f));
+ const ordered=[...frames.values()].sort((a,b)=>a.time-b.time);
+ if(!ordered.length&&!live)return reply({error:'Air quality map unavailable'},502);
+ const response=reply({source:'AirKorea',fetchedAt:live?.fetchedAt??ordered.at(-1)?.time??now,historyEnabled:!!kv,archiveError,liveAvailable:!!live,frames:ordered,stations:live?.stations??[]});
+ response.headers.set('Cache-Control','public, max-age=120');return response;
+}
 // AirKorea's forecast page lists the individual GIF frames used by its own player.
 // Read the actual source URLs; never guess missing frames or proxy arbitrary user URLs.
 const FORECAST_PAGE='https://www.airkorea.or.kr/web/dustForecast';
@@ -329,13 +389,14 @@ async function kmaQpf(req,u,env,ctx){
  return reply({error:'Recent QPF images unavailable'},502);
 }
 
-export default {async fetch(req,env,ctx){const u=new URL(req.url);if(req.method==='OPTIONS')return new Response(null,{headers:headers()});if(req.method!=='GET'||u.pathname!=='/api')return reply({error:'Not found'},404);
+export default {async scheduled(event,env,ctx){ctx.waitUntil(collectAirMap(env,ctx))},async fetch(req,env,ctx){const u=new URL(req.url);if(req.method==='OPTIONS')return new Response(null,{headers:headers()});if(req.method!=='GET'||u.pathname!=='/api')return reply({error:'Not found'},404);
  if(u.searchParams.get('kmaQpf')==='1')return kmaQpf(req,u,env,ctx);
  if(u.searchParams.get('kmaRain')==='1')return kmaRainMap(req,u,env,ctx);
  if(u.searchParams.get('satelliteMap')==='1')return satelliteMap(req,u,env,ctx);
  if(u.searchParams.get('radarMap')==='1')return radarMap(req,u,env,ctx);
  if(!env.DATA_GO_KR_KEY)return reply({error:'DATA_GO_KR_KEY not configured'},503);
  if(u.searchParams.get('forecastMap')==='1')return airForecastMap(req,u,env,ctx);
+ if(u.searchParams.get('mapHistory')==='1')return airHistoryMap(req,u,env,ctx);
  if(u.searchParams.get('map')==='1')return airMap(req,u,env,ctx);
  const station=(u.searchParams.get('station')||'').trim(),area=u.searchParams.get('area')||'',lat=Number(u.searchParams.get('lat')),lon=Number(u.searchParams.get('lon'));
  if(!u.searchParams.has('lat')||!u.searchParams.has('lon')||!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180||station.length>40||(area&&!/^\d{10}$/.test(area)))return reply({error:'Invalid parameters'},400);
