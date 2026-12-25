@@ -188,7 +188,43 @@ async function airForecastMap(req,u,env,ctx){
  }catch(e){return reply({error:'Forecast map unavailable',diagnostic:safeError(e)},502)}
 }
 
+// Public KMA Radar Center availability service. Never guess missing observation times.
+const RADAR_CHECK='https://radar.kma.go.kr/radar/fileChkAjax.do',RADAR_MIN=60000;
+export function radarKstStamp(t){return new Date(t+9*3600000).toISOString().slice(0,16).replace(/\D/g,'')}
+export function radarObservationTime(value){
+ if(typeof value!=='string'||!/^\d{12}$/.test(value))return null;
+ const t=Date.parse(value.slice(0,4)+'-'+value.slice(4,6)+'-'+value.slice(6,8)+'T'+value.slice(8,10)+':'+value.slice(10,12)+':00+09:00');
+ return Number.isFinite(t)&&t%(5*RADAR_MIN)===0&&radarKstStamp(t)===value?t:null;
+}
+async function radarAvailable(kind,t){
+ const u=new URL(RADAR_CHECK);u.search=new URLSearchParams({tm:radarKstStamp(t),cgiId:kind==='snow'?'SNRN':'HSR',prId:'gif',siteCd:''});
+ const r=await fetch(u,{signal:AbortSignal.timeout(5000),headers:{Accept:'application/json'}});
+ if(!r.ok)throw Error('HTTP '+r.status);
+ const rows=await r.json();if(!Array.isArray(rows))throw Error('Invalid API response');
+ const dates=rows.filter(x=>String(x?.result)==='1').map(x=>radarObservationTime(x.recDate)).filter(n=>n!==null&&n<=t);
+ return dates.length?Math.max(...dates):null;
+}
+async function radarMap(req,u,env,ctx){
+ const kind=u.searchParams.get('kind')||'hsr';if(!['hsr','snow'].includes(kind))return reply({error:'Invalid radar kind'},400);
+ const cache=caches.default,key=new Request(u.origin+'/cache/radar-map-v1/'+kind),cached=await cache.match(key);if(cached)return cached;
+ if(env.API_LIMIT){const lim=await env.API_LIMIT.limit({key:req.headers.get('CF-Connecting-IP')||'unknown'});if(!lim.success)return reply({error:'Rate limit'},429)}
+ try{
+  const now=Date.now(),requested=Math.floor(now/(5*RADAR_MIN))*5*RADAR_MIN;
+  const latest=await radarAvailable(kind,requested);
+  if(latest===null||latest<now-60*RADAR_MIN)return reply({error:'Recent radar observations unavailable'},502);
+  const frames=[latest],targets=Array.from({length:12},(_,i)=>latest-(i+1)*10*RADAR_MIN);
+  // Stay below Workers' simultaneous upstream connection limit. Missing images are skipped.
+  for(let i=0;i<targets.length;i+=4){
+   const batch=targets.slice(i,i+4),found=await Promise.allSettled(batch.map(t=>radarAvailable(kind,t)));
+   found.forEach((r,j)=>{if(r.status==='fulfilled'&&r.value===batch[j])frames.push(r.value)});
+  }
+  const response=reply({source:'KMA',kind,fetchedAt:now,frames:frames.sort((a,b)=>a-b)});
+  response.headers.set('Cache-Control','public, max-age='+(frames.length>=10?120:60));ctx.waitUntil(cache.put(key,response.clone()));return response;
+ }catch(e){return reply({error:'Radar map unavailable',diagnostic:safeError(e)},502)}
+}
+
 export default {async fetch(req,env,ctx){const u=new URL(req.url);if(req.method==='OPTIONS')return new Response(null,{headers:headers()});if(req.method!=='GET'||u.pathname!=='/api')return reply({error:'Not found'},404);
+ if(u.searchParams.get('radarMap')==='1')return radarMap(req,u,env,ctx);
  if(!env.DATA_GO_KR_KEY)return reply({error:'DATA_GO_KR_KEY not configured'},503);
  if(u.searchParams.get('forecastMap')==='1')return airForecastMap(req,u,env,ctx);
  if(u.searchParams.get('map')==='1')return airMap(req,u,env,ctx);
