@@ -60,3 +60,8 @@ for(const cls of ['hour','aq-day']){
 }
 console.log('PASS: seven distinct day colors, both themes and all card types, 7-day cycle across year boundary');
 
+
+const cacheCard=vm.runInContext(`data.currentAir=restoreCurrentAir({},airSourceKeys(selected(),prefs.proxy));updateCurrentAir(data.currentAir,'official',airSourceKeys(selected(),prefs.proxy).official,{dataTime:'2026-12-24 23:00',pm10Value:'55',pm25Value:'31'},32400,Date.parse('2026-12-24T23:12:00+09:00'));updateCurrentAir(data.currentAir,'official',airSourceKeys(selected(),prefs.proxy).official,null,32400);officialAirIssue='공공데이터 연결/응답 실패';currentAirCard(selected())`,ctx);
+assert.match(cacheCard,/저장 자료 · 수신 실패/);assert.match(cacheCard,/관측 12\/24 23:00/);assert.match(cacheCard,/수신 12\/24 23:12/);assert.match(cacheCard,/공공데이터 연결\/응답 실패/);
+const legacyCard=vm.runInContext(`data.currentAir=restoreCurrentAir({official:{air:{dataTime:'2026-12-24 23:00',pm10Value:'55',pm25Value:'31'}}},airSourceKeys(selected(),prefs.proxy));currentAirCard(selected())`,ctx);
+assert.match(legacyCard,/수신 시각 미확인/);assert.doesNotMatch(legacyCard,/수신 12\/24 23:12/);

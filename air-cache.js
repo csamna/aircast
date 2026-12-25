@@ -58,7 +58,7 @@ export function chooseCurrentAir(state,preference,now=Date.now(),busy=false){
  if(!kind)return null;
  const r=state[kind],a=age(r,now);
  const status=!Number.isFinite(a)?'자료 시각 미확인':a>MAX_PREFERRED_AGE?'오래된 자료 · 현재값 아님':busy?'저장 자료 · 갱신 중':r.status==='failed'?'저장 자료 · 수신 실패':r.status!=='ok'?'저장 자료 · 최신 여부 미확인':a>FRESH_AGE?'자료 지연':'최신 자료';
- return {kind,record:r,reason,status,stale:status!=='최신 자료',age:a};
+ return {kind,record:r,reason,status,stale:status!=='최신 자료',stored:busy||r.status!=='ok',age:a};
 }
 
 // The saved preference is the default; comparison only uses reasonably recent data.
@@ -74,4 +74,42 @@ export function currentAirView(state,preference,temporary=null,now=Date.now(),bu
  // With no recent sources, retain the labeled last-good snapshot, if available.
  const choice=defaultChoice||chooseCurrentAir(state,'auto',now,busy);
  return {choice,canToggle};
+}
+
+// Use the existing Worker route without unrelated official data requests.
+export function airOnlyURL(url){
+ const u=new URL(url);for(const k of ['area','airRegion'])u.searchParams.set(k,'');
+ for(const k of ['weather','forecast','airForecast','sun'])u.searchParams.set(k,'0');
+ return u.href;
+}
+function airFailureLabel(raw,value){
+ const msg=typeof raw==='string'?raw:raw?.message;
+ if(msg==='No matching measurements')return '측정소 관측 미제공';
+ if(typeof msg==='string'&&/^(HTTP [0-9]{3}|API [0-9]{1,4})$/.test(msg))return '요청 오류 ('+msg+')';
+ if(raw?.name==='TimeoutError'||raw?.name==='AbortError'||msg==='Request timeout')return '응답 시간 초과';
+ if(msg==='Request failed'||raw?.name==='TypeError')return '공공데이터 연결/응답 실패';
+ if(msg==='Invalid API response'||msg==='Non-JSON response')return '공공데이터 응답 형식 오류';
+ if(msg)return '자료 조회 실패';
+ return valid('official',value)?'이전 또는 불완전한 관측값 수신':'유효한 미세먼지 측정값 미제공';
+}
+// At most one independent retry; never replace the last good measurement with a rejected one.
+export async function recoverOfficialAir({state,key,initial,initialError,retry,isCurrent=()=>true}){
+ if(!isCurrent())return {ok:false,reason:null};
+ if(updateCurrentAir(state,'official',key,initial?.air,32400))return {ok:true,reason:null};
+ let issue=initialError||initial?.diagnostics?.air,reason=airFailureLabel(issue,initial?.air);
+ const msg=typeof issue==='string'?issue:issue?.message;
+ if(!retry||/^(HTTP (400|401|403|404|429)|API (20|21|22|30|31|32))$/.test(msg||''))return {ok:false,reason};
+ try{
+  const next=await retry();
+  if(!isCurrent())return {ok:false,reason:null};
+  if(updateCurrentAir(state,'official',key,next?.air,32400))return {ok:true,reason:null};
+  reason=airFailureLabel(next?.diagnostics?.air,next?.air);
+ }catch(e){if(!isCurrent())return {ok:false,reason:null};reason=airFailureLabel(e,null)}
+ return {ok:false,reason};
+}
+export function airReceiptStamp(time){
+ if(!Number.isFinite(time))return null;
+ const f=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Seoul',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+ const p=Object.fromEntries(f.formatToParts(time).map(x=>[x.type,x.value]));
+ return p.year+'-'+p.month+'-'+p.day+' '+p.hour+':'+p.minute;
 }

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {airSourceKeys,restoreCurrentAir,updateCurrentAir,chooseCurrentAir} from '../air-cache.js';
+import {airSourceKeys,restoreCurrentAir,updateCurrentAir,chooseCurrentAir,airOnlyURL,recoverOfficialAir,airReceiptStamp} from '../air-cache.js';
 const now=Date.parse('2026-12-24T20:50:00+09:00');
 const keys=airSourceKeys({station:'서대문구',lat:37.5791,lon:126.9368},'https://proxy.test');
 const official={dataTime:'2026-12-24 20:00',pm10Value:'62',pm25Value:'56'};
@@ -40,3 +40,22 @@ assert.equal(updateCurrentAir(legacy,'official',keys.official,{...official,dataT
 const midnight=restoreCurrentAir({official:{air:{...official,dataTime:'2026-12-24 24:00'}}},keys,later);
 assert.equal(midnight.official.observedAt,Date.parse('2026-12-25T00:00:00+09:00'));
 console.log('PASS: independent data, official priority on failure, partial/invalid/older rejection, 3h fallback, official-only/model-only, source identity, legacy migration, future time rejection, midnight timestamp');
+
+const combined='https://proxy.test/api?lat=37.5&lon=127&station=seoul&weather=1&forecast=1&area=1111111111&airForecast=1&airRegion=seoul&sun=1';
+const isolated=new URL(airOnlyURL(combined));assert.equal(isolated.searchParams.get('station'),'seoul');
+for(const k of ['weather','forecast','airForecast','sun'])assert.equal(isolated.searchParams.get(k),'0');
+for(const k of ['area','airRegion'])assert.equal(isolated.searchParams.get(k),'');
+assert.equal(airReceiptStamp(now),'2026-12-24 20:50');assert.equal(airReceiptStamp(null),null);
+const live=new Date(),korea=airReceiptStamp(live.getTime()),fresh={...official,dataTime:korea},testState=restoreCurrentAir({},keys);
+let attempts=0;
+let result=await recoverOfficialAir({state:testState,key:keys.official,initial:{errors:['air'],diagnostics:{air:'Request failed'}},retry:async()=>{attempts++;return {air:fresh}}});
+assert.equal(result.ok,true);assert.equal(attempts,1);assert.equal(testState.official.status,'ok');
+const receipt=testState.official.fetchedAt;
+result=await recoverOfficialAir({state:testState,key:keys.official,initial:{air:fresh},retry:async()=>{attempts++;return {air:fresh}}});
+assert.equal(result.ok,true);assert.equal(attempts,1);
+result=await recoverOfficialAir({state:testState,key:keys.official,initial:{diagnostics:{air:'Request failed'}},retry:async()=>{attempts++;return {air:null,diagnostics:{air:'No matching measurements'}}}});
+assert.equal(result.ok,false);assert.equal(attempts,2);assert.equal(result.reason,'측정소 관측 미제공');assert.equal(testState.official.value.dataTime,korea);assert.ok(testState.official.fetchedAt>=receipt);assert.equal(chooseCurrentAir(testState,'auto').stored,true);
+result=await recoverOfficialAir({state:testState,key:keys.official,initialError:new Error('HTTP 429'),retry:async()=>{attempts++;return {air:fresh}}});
+assert.equal(result.ok,false);assert.equal(attempts,2);assert.match(result.reason,/429/);
+result=await recoverOfficialAir({state:testState,key:keys.official,initial:{air:fresh},isCurrent:()=>false,retry:async()=>{attempts++;return {air:fresh}}});assert.equal(result.ok,false);assert.equal(attempts,2);
+console.log('PASS: bounded air-only retry, rate limit protection, last-good receipt time, canceled refresh and KST timestamp');
