@@ -1,3 +1,4 @@
+import {setupForecastMap} from './forecast-map.js';
 // Load the map only when requested; the regular dashboard remains independent.
 const LIB='https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/';
 const TILES='https://tile.openstreetmap.org/{z}/{x}/{y}.png';
@@ -52,6 +53,8 @@ export function validMapPayload(data){
 }
 export function setupAirMap({getProxy,getScale,getPlace,read,write,onDashboard}){
  const $=id=>document.getElementById(id),tabs=[$('view-dashboard'),$('view-map')],panel=$('map-panel'),deck=$('air-map'),status=$('map-status');
+ const forecast=setupForecastMap({getProxy,read,write});
+ let mapOpen=false,view=read('mapView','observed')==='forecast'?'forecast':'observed';
  let active=false,map=null,L=null,markers=null,layer=null,loading=null,cache=null,requestProxy='',serial=0,pollutant=read('mapPollutant','pm25')==='pm10'?'pm10':'pm25',tileFailed=false,markerEntries=[];
  function displayControls(){
   document.querySelectorAll('[data-map-pollutant]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mapPollutant===pollutant)));
@@ -123,14 +126,24 @@ export function setupAirMap({getProxy,getScale,getPlace,read,write,onDashboard})
    finally{if(id===serial)loading=null}
   })();loading=work;return work;
  }
- function show(mode){
-  active=mode==='map';panel.hidden=!active;$('dashboard-panel').hidden=active;
-  tabs.forEach(t=>{const chosen=t.id==='view-'+mode;t.setAttribute('aria-selected',String(chosen));t.tabIndex=chosen?0:-1});
-  if(active){displayControls();if(map)requestAnimationFrame(()=>{if(active)map.invalidateSize({pan:false})});refresh();}
-  else onDashboard?.();
+ function selectMapView(mode,remember=false){
+  view=mode==='forecast'?'forecast':'observed';if(remember)write('mapView',view);
+  active=mapOpen&&view==='observed';
+  $('map-observed-panel').hidden=view!=='observed';$('map-forecast-panel').hidden=view!=='forecast';
+  document.querySelectorAll('[data-map-view]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mapView===view)));
+  forecast.setActive(mapOpen&&view==='forecast');
+  if(active){displayControls();if(map)requestAnimationFrame(()=>{if(active){map.invalidateSize({pan:false});nameLayout()}});refresh()}
  }
+ function refreshSelected(force=false){if(!mapOpen)return;return view==='forecast'?forecast.refresh(force):refresh(force)}
+ function show(mode){
+  mapOpen=mode==='map';panel.hidden=!mapOpen;$('dashboard-panel').hidden=mapOpen;
+  tabs.forEach(t=>{const chosen=t.id==='view-'+mode;t.setAttribute('aria-selected',String(chosen));t.tabIndex=chosen?0:-1});
+  selectMapView(view);if(!mapOpen)onDashboard?.();
+ }
+ document.querySelectorAll('[data-map-view]').forEach(b=>b.onclick=()=>selectMapView(b.dataset.mapView,true));
+ selectMapView(view);
  tabs.forEach((t,i)=>{t.onclick=()=>show(i?'map':'dashboard');t.onkeydown=e=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){e.preventDefault();const idx=e.key==='Home'?0:e.key==='End'?1:1-i;show(idx?'map':'dashboard');tabs[idx].focus()}}});
  document.querySelectorAll('[data-map-pollutant]').forEach(b=>b.onclick=()=>{pollutant=b.dataset.mapPollutant;write('mapPollutant',pollutant);render()});
  $('map-nation').onclick=nationwide;$('map-local').onclick=nearPlace;
- return {isActive:()=>active,refresh,update:()=>{if(active){displayControls();refresh()}}};
+ return {isActive:()=>mapOpen,refresh:refreshSelected,update:()=>{if(mapOpen){if(active)displayControls();refreshSelected()}}};
 }

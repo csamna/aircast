@@ -155,8 +155,42 @@ async function airMap(req,u,env,ctx){
   response.headers.set('Cache-Control','public, max-age=300');ctx.waitUntil(cache.put(cacheKey,response.clone()));return response;
  }catch(e){return reply({error:'Air quality map unavailable',diagnostic:safeError(e)},502)}
 }
+// AirKorea's forecast page lists the individual GIF frames used by its own player.
+// Read the actual source URLs; never guess missing frames or proxy arbitrary user URLs.
+const FORECAST_PAGE='https://www.airkorea.or.kr/web/dustForecast';
+const FORECAST_FRAME=/https:\/\/(?:www\.)?airkorea\.or\.kr\/dustImage\/(\d{4})\/(\d{2})\/(\d{2})\/(05|11|17|23)\/(09|27)km\/AQF\.(\d{8})\.NIER_(09|27)_\d{2}\.(PM10|PM2P5)\.\d{1,2}days\.ani\.gif_(\d{1,2})\.gif(?=["'\s<>])/g;
+export function forecastMapManifest(html,now=Date.now()){
+ const groups=new Map();
+ for(const m of html.matchAll(FORECAST_FRAME)){
+  const [url,y,mo,d,h,area,ymd,model,p,index]=m;
+  if(y+mo+d!==ymd||area!==model||Number(index)>71)continue;
+  const issuedAt=Date.parse(y+'-'+mo+'-'+d+'T'+h+':00:00+09:00');
+  if(!Number.isFinite(issuedAt)||new Date(issuedAt+9*3600000).toISOString().slice(0,10)!==y+'-'+mo+'-'+d)continue;
+  if(!groups.has(issuedAt))groups.set(issuedAt,{korea:{},asia:{}});
+  const region=area==='09'?'korea':'asia',pollutant=p==='PM10'?'pm10':'pm25',series=groups.get(issuedAt)[region];
+  (series[pollutant]??=new Map()).set(Number(index),url);
+ }
+ if(!groups.size)return null;
+ const issuedAt=Math.max(...groups.keys()),series=groups.get(issuedAt);
+ for(const r of Object.values(series))for(const k of Object.keys(r))r[k]=[...r[k]].sort((a,b)=>a[0]-b[0]).map(x=>x[1]);
+ return {source:'AirKorea',issuedAt,fetchedAt:now,series};
+}
+async function airForecastMap(req,u,env,ctx){
+ const cache=caches.default,key=new Request(u.origin+'/cache/air-forecast-map-v1'),cached=await cache.match(key);
+ if(cached)return cached;
+ if(env.API_LIMIT){const lim=await env.API_LIMIT.limit({key:req.headers.get('CF-Connecting-IP')||'unknown'});if(!lim.success)return reply({error:'Rate limit'},429)}
+ try{
+  const r=await fetch(FORECAST_PAGE,{signal:AbortSignal.timeout(15000),headers:{Accept:'text/html','Accept-Language':'ko-KR,ko;q=0.9'}});
+  if(!r.ok)throw Error('HTTP '+r.status);
+  const html=await r.text();if(html.length>2_000_000)throw Error('Invalid API response');
+  const data=forecastMapManifest(html);if(!data)return reply({error:'Forecast frames unavailable'},502);
+  const response=reply(data);response.headers.set('Cache-Control','public, max-age=300');ctx.waitUntil(cache.put(key,response.clone()));return response;
+ }catch(e){return reply({error:'Forecast map unavailable',diagnostic:safeError(e)},502)}
+}
+
 export default {async fetch(req,env,ctx){const u=new URL(req.url);if(req.method==='OPTIONS')return new Response(null,{headers:headers()});if(req.method!=='GET'||u.pathname!=='/api')return reply({error:'Not found'},404);
  if(!env.DATA_GO_KR_KEY)return reply({error:'DATA_GO_KR_KEY not configured'},503);
+ if(u.searchParams.get('forecastMap')==='1')return airForecastMap(req,u,env,ctx);
  if(u.searchParams.get('map')==='1')return airMap(req,u,env,ctx);
  const station=(u.searchParams.get('station')||'').trim(),area=u.searchParams.get('area')||'',lat=Number(u.searchParams.get('lat')),lon=Number(u.searchParams.get('lon'));
  if(!u.searchParams.has('lat')||!u.searchParams.has('lon')||!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180||station.length>40||(area&&!/^\d{10}$/.test(area)))return reply({error:'Invalid parameters'},400);

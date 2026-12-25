@@ -303,3 +303,18 @@ footer details>div{margin-top:6px}
 .map-station-name{position:absolute;top:calc(50% + 15px);left:50%;transform:translateX(-50%);display:none;white-space:nowrap;font:650 11px/1.25 -apple-system,BlinkMacSystemFont,"Noto Sans KR","Malgun Gothic",sans-serif;color:#263c3d;background:rgba(255,255,255,.88);border-radius:4px;padding:1px 4px;pointer-events:none}
 .map-show-names .map-station-name{display:block}
 .map-show-names .map-name-suppressed .map-station-name{visibility:hidden}
+
+/* Forecast images: native source layout, no filters, crop, overlays or recolouring. */
+#map-observed-panel[hidden],#map-forecast-panel[hidden]{display:none!important}
+.map-type-tabs{display:flex;width:fit-content;max-width:100%;margin:0 0 10px}
+.map-type-tabs button{white-space:normal}
+#forecast-map-stage{height:clamp(310px,65vh,780px);display:flex;align-items:center;justify-content:center;border-radius:10px;background:var(--bg);overflow:hidden}
+#forecast-map-stage img{display:block;max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain}
+.forecast-map-timeline{display:flex;align-items:baseline;justify-content:space-between;flex-wrap:wrap;gap:4px 10px;margin:10px 0 6px;font-variant-numeric:tabular-nums}
+.forecast-map-timeline strong{font-size:14px}.forecast-map-timeline small{font-size:11px}
+.forecast-map-controls{display:grid;grid-template-columns:44px minmax(0,1fr) 37px 37px;align-items:center;gap:6px}
+.forecast-map-controls button{height:40px;padding:0;font-size:17px;min-width:0}
+#forecast-map-slider{width:100%;min-width:0;accent-color:var(--accent);padding:0;margin:0;cursor:pointer}
+#forecast-map-status{font-size:12px;margin:8px 0 4px}#forecast-map-status:empty{display:none}
+.forecast-map-source{border-top:1px solid var(--line);margin-top:10px;padding-top:7px;line-height:1.6}
+@media(max-width:480px){#forecast-map-stage{height:clamp(280px,55vh,520px)}.forecast-map-controls{gap:4px}}
