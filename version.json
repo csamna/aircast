@@ -1,5 +1,5 @@
 {
-  "version": "0.1.158",
+  "version": "0.1.159",
   "files": [
     "index.html",
     "app.js",
@@ -19,7 +19,8 @@
     "map-player.js",
     "satellite-map.js",
     "wind-map.js",
-    "unified-map.js"
+    "unified-map.js",
+    "rain-map.js"
   ]
 }
 
