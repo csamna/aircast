@@ -55,15 +55,15 @@ export function visibleStationLabels(points){
 export function validMapPayload(data){
  return data?.source==='AirKorea'&&Number.isFinite(data.fetchedAt)&&Array.isArray(data.stations)&&data.stations.length>0&&data.stations.every(s=>typeof s.name==='string'&&typeof s.region==='string'&&Number.isFinite(s.lat)&&Number.isFinite(s.lon)&&s.lat>=32&&s.lat<=39.5&&s.lon>=124&&s.lon<=132);
 }
-export function setupAirMap({getProxy,getScale,getPlace,read,write,onDashboard}){
- const $=id=>document.getElementById(id),tabs=[$('view-dashboard'),$('view-map')],panel=$('map-panel'),deck=$('air-map'),status=$('map-status');
+export function setupAirMap({getProxy,getScale,getPlace,read,write,onDashboard,canRefresh=()=>true}){
+ const $=id=>document.getElementById(id),tabs=[$('view-dashboard'),$('view-map')],panel=$('map-panel'),deck=$('air-map'),status=$('map-status'),refreshButton=$('map-observed-refresh');
  const forecast=setupForecastMap({getProxy,read,write});
  const radar=setupRadarMap({getProxy,read,write});
  const satellite=setupSatelliteMap({getProxy,read,write});
  const wind=setupWindMap({loadLeaflet:leaflet});
  const mapViews=['observed','forecast','radar','satellite','wind'];
  let mapOpen=false,view=read('mapView','observed');if(!mapViews.includes(view))view='observed';
- let active=false,map=null,L=null,markers=null,layer=null,loading=null,cache=null,requestProxy='',serial=0,pollutant=read('mapPollutant','pm25')==='pm10'?'pm10':'pm25',tileFailed=false,markerEntries=[];
+ let active=false,map=null,L=null,markers=null,layer=null,loading=null,cache=null,requestProxy='',serial=0,pollutant=read('mapPollutant','pm25')==='pm10'?'pm10':'pm25',tileFailed=false,markerEntries=[],lastError=null;
  function displayControls(){
   document.querySelectorAll('[data-map-pollutant]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mapPollutant===pollutant)));
   const scale=getScale();$('map-legend').innerHTML=scale.labels.map((label,i)=>'<span><i style="background:var(--'+esc(scale.colors[i])+')"></i>'+esc(label)+'</span>').join('')+'<span><i class="map-missing"></i>이전 관측 / 미제공</span>';
@@ -108,16 +108,16 @@ export function setupAirMap({getProxy,getScale,getPlace,read,write,onDashboard})
    markerEntries.push({marker,name:s.name});
   }
   nameLayout();
-  const data=cache.data,fetched=new Date(data.fetchedAt).toLocaleTimeString('ko-KR',{timeZone:'Asia/Seoul',hour:'2-digit',minute:'2-digit'});
-  setMapMessage(status,'에어코리아 실측 · '+summary.valid+'개소'+(summary.old?' · 이전 '+summary.old+'개소':'')+(summary.missing?' · 미제공 '+summary.missing+'개소':'')+' · 조회 '+fetched+(data.received>data.matched?' · 좌표 미확인 '+(data.received-data.matched)+'개 제외':''));
+  const data=cache.data,fetched=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(data.fetchedAt);
+  setMapMessage(status,(lastError?'저장 자료 · ':'에어코리아 실측 · ')+summary.valid+'개소'+(summary.old?' · 이전 '+summary.old+'개소':'')+(summary.missing?' · 미제공 '+summary.missing+'개소':'')+' · 조회 '+fetched+(data.received>data.matched?' · 좌표 미확인 '+(data.received-data.matched)+'개 제외':'')+(lastError?' · 갱신 실패':''),lastError?'error':'normal');
  }
  async function refresh(force=false){
   if(!active)return;const proxy=getProxy();displayControls();
   if(loading&&requestProxy===proxy)return loading;
-  if(cache?.proxy!==proxy){cache=null;markers?.clearLayers();markerEntries=[]}
-  if(!force&&cache&&Date.now()-cache.loadedAt<TTL){render();return;}
+  if(cache?.proxy!==proxy){cache=null;lastError=null;markers?.clearLayers();markerEntries=[]}
+  if(!force&&!lastError&&cache&&Date.now()-cache.loadedAt<TTL){render();return;}
   const id=++serial;requestProxy=proxy;
-  setMapMessage(status,'에어코리아 자료 불러오는 중…','loading');
+  setMapMessage(status,'에어코리아 자료 불러오는 중…','loading');refreshButton.disabled=true;
   const work=(async()=>{
    try{
     await ensureMap();if(id!==serial||!active||!map)return;
@@ -129,9 +129,9 @@ export function setupAirMap({getProxy,getScale,getPlace,read,write,onDashboard})
     if(!r.ok){if(data.error==='Station metadata unavailable')throw Error('측정소정보 API 연결을 확인해 주세요. (공공데이터포털 활용 신청 필요)');throw Error('에어코리아 측정자료를 불러오지 못했습니다.')}
     if(!validMapPayload(data))throw Error('유효한 에어코리아 측정소 자료가 없습니다.');
     if(id!==serial)return;
-    cache={proxy,data,loadedAt:Date.now()};render();
-   }catch(e){if(id===serial){if(cache){render();setMapMessage(status,status.textContent+' · 갱신 실패','error')}else setMapMessage(status,e?.name==='TypeError'?'네트워크 연결을 확인해 주세요.':e?.name==='TimeoutError'?'지도 자료 응답 시간이 초과되었습니다.':e?.message||'지도 자료를 불러오지 못했습니다.','error')}}
-   finally{if(id===serial)loading=null}
+    cache={proxy,data,loadedAt:Date.now()};lastError=null;render();
+   }catch(e){if(id===serial){lastError=e?.name==='TypeError'?'네트워크 연결을 확인해 주세요.':e?.name==='TimeoutError'?'지도 자료 응답 시간이 초과되었습니다.':e?.message||'지도 자료를 불러오지 못했습니다.';if(cache)render();else setMapMessage(status,lastError,'error')}}
+   finally{if(id===serial){loading=null;refreshButton.disabled=false}}
   })();loading=work;return work;
  }
  function selectMapView(mode,remember=false){
@@ -152,6 +152,7 @@ export function setupAirMap({getProxy,getScale,getPlace,read,write,onDashboard})
  selectMapView(view);
  tabs.forEach((t,i)=>{t.onclick=()=>show(i?'map':'dashboard');t.onkeydown=e=>{if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){e.preventDefault();const idx=e.key==='Home'?0:e.key==='End'?1:1-i;show(idx?'map':'dashboard');tabs[idx].focus()}}});
  document.querySelectorAll('[data-map-pollutant]').forEach(b=>b.onclick=()=>{pollutant=b.dataset.mapPollutant;write('mapPollutant',pollutant);render();if(loading)setMapMessage(status,'에어코리아 자료 불러오는 중…','loading')});
+ refreshButton.onclick=()=>{if(canRefresh()&&!refreshButton.disabled)void refresh(true)};
  $('map-nation').onclick=nationwide;$('map-local').onclick=nearPlace;
  return {isActive:()=>mapOpen,refresh:refreshSelected,update:()=>{if(mapOpen){if(active)displayControls();refreshSelected()}}};
 }

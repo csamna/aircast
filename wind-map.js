@@ -17,8 +17,8 @@ export function windGridSpacing(points,zoom,project){
  }
  return spacing;
 }
-export function windArrowSize(speed,zoom=6,width=800,spacing=nominalGridSpacing(zoom)){
- const narrow=width<480,cap=Math.min(narrow?22:29,spacing*(narrow?.70:.76));
+export function windArrowSize(speed,zoom=6,width=800,spacing=nominalGridSpacing(zoom),touch=false){
+ const narrow=width<480,cap=Math.min(narrow?22:touch?29:33,spacing*(narrow?.70:touch?.76:.81));
  return Math.max(2,Math.floor(cap*(.62+.38*Math.min(Math.max(speed,0),15)/15)));
 }
 export function windURL(){
@@ -53,9 +53,9 @@ export function setupWindMap({loadLeaflet}){
  }
  function stop(){mode=null;clearTimeout(timer);timer=null;controls()}
  function render(){
-  if(!active||!map||!frames[index])return;const f=frames[index],seen=new Set(),zoom=map.getZoom?.()??6,width=stage.clientWidth||800,spacing=windGridSpacing(f.points,zoom,map.project?.bind(map));time.textContent=format(f.time);
+  if(!active||!map||!frames[index])return;const f=frames[index],seen=new Set(),zoom=map.getZoom?.()??6,width=stage.clientWidth||800,spacing=windGridSpacing(f.points,zoom,map.project?.bind(map)),touch=globalThis.matchMedia?.('(pointer: coarse)')?.matches??false;time.textContent=format(f.time);
   for(const p of f.points){
-   const key=p.lat+','+p.lon,color=windColor(p.speed),bearing=windBearing(p.direction),size=windArrowSize(p.speed,zoom,width,spacing),calm=p.speed<.3;
+   const key=p.lat+','+p.lon,color=windColor(p.speed),bearing=windBearing(p.direction),size=windArrowSize(p.speed,zoom,width,spacing,touch),calm=p.speed<.3;
    const existing=markers.get(key),deg=existing?smoothWindRotation(existing.rotation,bearing):bearing;
    const title=p.speed.toFixed(1)+' m/s · 풍향 '+Math.round(p.direction)+'°',popup='<b>'+p.speed.toFixed(1)+' m/s</b><br>풍향 '+Math.round(p.direction)+'° (불어오는 방향)<br>지상 10m 모델 예보';
    seen.add(key);
@@ -64,7 +64,7 @@ export function setupWindMap({loadLeaflet}){
     if(arrow){arrow.style.setProperty('--wind-color',color);arrow.style.setProperty('--wind-size',size+'px');arrow.style.transform='rotate('+deg+'deg)';arrow.classList.toggle('wind-grid-calm',calm);el.title=title;el.setAttribute('aria-label',title)}
     if(marker.options)marker.options.title=title;marker.setPopupContent?.(popup);
    }else{
-    const icon=L.divIcon({className:'wind-grid-icon',html:'<span class="wind-grid-arrow'+(calm?' wind-grid-calm':'')+'" style="--wind-color:'+color+';--wind-size:'+size+'px;transform:rotate('+deg+'deg)"><span></span></span>',iconSize:[30,30],iconAnchor:[15,15]});
+    const icon=L.divIcon({className:'wind-grid-icon',html:'<span class="wind-grid-arrow'+(calm?' wind-grid-calm':'')+'" style="--wind-color:'+color+';--wind-size:'+size+'px;transform:rotate('+deg+'deg)"><span></span></span>',iconSize:[34,34],iconAnchor:[17,17]});
     const marker=L.marker([p.lat,p.lon],{icon,title,keyboard:true}).bindPopup(popup).addTo(layer);markers.set(key,{marker,rotation:deg});
    }
   }

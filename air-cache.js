@@ -82,6 +82,12 @@ export function airOnlyURL(url){
  for(const k of ['weather','forecast','airForecast','sun'])u.searchParams.set(k,'0');
  return u.href;
 }
+export function officialAirURL(place,proxy){
+ const u=new URL(proxy);
+ u.pathname=u.pathname.replace(/\/$/,'')+'/api';
+ u.search=new URLSearchParams({lat:place.lat,lon:place.lon,station:place.station||'',area:'',weather:'0',forecast:'0',airForecast:'0',airRegion:'',sun:'0'});
+ return u.href;
+}
 function airFailureLabel(raw,value){
  const msg=typeof raw==='string'?raw:raw?.message;
  if(msg==='No matching measurements')return '측정소 관측 미제공';

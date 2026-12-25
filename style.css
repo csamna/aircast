@@ -351,3 +351,9 @@ footer details>div{margin-top:6px}
 @media(prefers-reduced-motion:reduce){[data-status=loading]::before{animation:none}}
 
 .air-freshness-times{display:flex;flex-wrap:wrap;gap:2px 12px;color:var(--muted);font-weight:500;font-variant-numeric:tabular-nums}
+
+.air-retry-row,.map-status-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.air-retry-row{margin-top:8px}.air-retry-row small,.map-status-row #map-status{flex:1;min-width:0}
+.air-retry-button{font-size:11px;padding:5px 8px;white-space:nowrap;flex:none}
+.air-retry-button:disabled{opacity:.55}
+.map-status-row{min-height:37px}

@@ -23,3 +23,8 @@ const css=fs.readFileSync(new URL('../style.css',import.meta.url),'utf8');
 assert.doesNotMatch(css,/map-basemap-fallback|leaflet-tile-pane\s*\{\s*filter/);
 assert.match(css,/\.map-show-names \.map-station-name/);
 console.log('PASS: original OpenStreetMap basemap, progressive labels and collision handling');
+
+assert.match(html,/id="map-observed-refresh"[^>]*aria-label="에어코리아 실측만 갱신"/);
+assert.match(js,/refreshButton.onclick=\(\)=>\{if\(canRefresh\(\)&&!refreshButton.disabled\)void refresh\(true\)/);
+assert.match(js,/refreshButton.disabled=true/);
+assert.match(js,/lastError\?'저장 자료/);
