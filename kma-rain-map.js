@@ -75,3 +75,29 @@ export async function fetchKmaRain(proxy,signal,now=Date.now()){
  }
  throw Error('기상청 예측 영상 조회 실패');
 }
+
+// API Hub forecast frames: one URL per lead time; no credentials on the client.
+export function kmaQpfURL(proxy,issue,lead){
+ const u=kmaRainProxyURL(proxy);u.search='kmaQpf=1';
+ if(issue!==undefined){u.searchParams.set('issue',String(issue));u.searchParams.set('lead',String(lead))}
+ return u;
+}
+export function validateKmaQpf(data,proxy,now=Date.now()){
+ if(data?.source!=='KMA'||data.model!=='B'||!validRainIssue(data.issuedAt,now)||!Number.isSafeInteger(data.fetchedAt)||data.fetchedAt>now+MIN||data.fetchedAt<now-5*MIN||!Array.isArray(data.leads)||data.leads.length>12)return null;
+ const frames=[...new Set(data.leads)].filter(lead=>Number.isInteger(lead)&&lead>=10&&lead<=120&&lead%10===0&&data.issuedAt+lead*MIN>=now).sort((a,b)=>a-b).map(lead=>({time:data.issuedAt+lead*MIN,url:kmaQpfURL(proxy,data.issuedAt,lead).href,alt:'기상청 블렌딩 강수 예측'}));
+ return frames.length>=2?{kind:'qpf',issue:data.issuedAt,frames}:null;
+}
+export async function fetchKmaPrediction(proxy,signal,now=Date.now()){
+ let reason='개별 예측 API 미연결';
+ if(proxy){
+  try{
+   const r=await fetch(kmaQpfURL(proxy),{signal:AbortSignal.any([signal,AbortSignal.timeout(22000)].filter(Boolean))});
+   if(r.ok){const data=validateKmaQpf(await r.json(),proxy,now);if(data)return data}
+   if(r.status===503)reason='API허브 인증키 미설정 또는 서비스 미연결';
+   else if(r.status===403)reason='API허브 활용 권한 확인 필요';
+   else if(r.status===502)reason='개별 예측 영상 조회 실패';
+  }catch(e){abortCheck(signal)}
+ }
+ // Explicit transition fallback; never assign invented times to GIF frames.
+ return {...await fetchKmaRain(proxy,signal,now),kind:'gif',reason};
+}

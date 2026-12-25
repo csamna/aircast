@@ -149,3 +149,8 @@ Cloudflare Worker의 `worker/index.js`를 별도 배포해야 지도에 실측 �
 - 날씨누리 일반 이미지의 공개 원본 qpr GIF 사용 (https://www.weather.go.kr/w/weather/radar/rain.do). 영상에 원본 실황/예측 시각이 포함되므로 프레임 번호 외의 예측 시각을 추정하지 않는다.
 - Worker 업데이트 시 `/api?kmaRain=1`에서 최신 GIF와 기준 시간을 제공한다. ImageDecoder 지원 브라우저에서는 정지 프레임으로 분리하여 공통 1회/반복/슬라이더 사용. 미지원 또는 이전 Worker에서는 원본 GIF 자동 반복으로 표시하고 시간 이동은 비활성화.
 - 추가 인증키 없음. 기존 Worker의 DATA_GO_KR_KEY 등 Secret을 유지한 채 worker/index.js 배포. 원본을 사용할 수 없는 경우 오류 표시, Open-Meteo로 임의 전환하지 않음.
+
+## 0.1.161 · 강수 예측 개별 이미지
+- 기상청 API허브 레이더 3.4 초단기 강수예측 분포도(nph-qpf_ana_img, qpf=B, ef=10~120분) 연결. 현재 이후의 시각만 표시하며 원본 배경지도·범례를 유지. 공통 플레이어로 사전 로딩 및 1회/반복/시간 이동을 제공.
+- 기존 Open-Meteo와 관측 HSR 유지. API허브 미연결/실패 시 원본 GIF를 명확히 표시하여 기존 기능을 보존한다. GIF 시각은 추정하지 않는다.
+- https://apihub.kma.go.kr/apiList.do?seqApi=5&seqApiSub=266 에서 3.4 활용신청, 별도 API허브 인증키를 Cloudflare Worker의 Secret **KMA_API_HUB_KEY**에 설정하고 worker/index.js 배포. 기존 DATA_GO_KR_KEY 유지. 공개 저장소/프론트에 키를 넣지 않는다. 실제 인증된 API 이미지·예측 시각은 키 설정 후 확인이 필요하다.

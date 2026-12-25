@@ -279,7 +279,58 @@ async function kmaRainMap(req,u,env,ctx){
  return reply({error:'KMA rain prediction unavailable'},502);
 }
 
+// KMA API Hub QPF (single forecast image, original map and legend).
+// The Hub key is separate from the public data portal key; never return its URL to clients.
+const QPF_MIN=60000,QPF_STEP=10*QPF_MIN,QPF_LIMIT=3*1024*1024;
+export function qpfLeads(issue,now){return Array.from({length:12},(_,i)=>(i+1)*10).filter(lead=>issue+lead*QPF_MIN>=now)}
+export function qpfURL(issue,lead,key){
+ const u=new URL('https://apihub.kma.go.kr/api/typ03/cgi/rdr/nph-qpf_ana_img');
+ u.search=new URLSearchParams({tm:radarKstStamp(issue),qpf:'B',eva:'1',option:'1',ef:String(lead),map:'HR',grid:'2',legend:'1',size:'600',itv:'5',zoom_level:'0',zoom_x:'0000000',zoom_y:'0000000',gov:'',authKey:key});
+ return u;
+}
+function qpfIssueValid(issue,now){return Number.isSafeInteger(issue)&&issue%QPF_STEP===0&&issue<=now&&issue>=now-60*QPF_MIN}
+function qpfLeadValid(lead){return Number.isInteger(lead)&&lead>=10&&lead<=120&&lead%10===0}
+export function qpfImageType(bytes){
+ if(bytes.length<24||bytes.length>QPF_LIMIT)return null;
+ const dv=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+ if(bytes[0]===137&&bytes[1]===80&&bytes[2]===78&&bytes[3]===71&&bytes[4]===13&&bytes[5]===10&&bytes[6]===26&&bytes[7]===10&&dv.getUint32(16)>=300&&dv.getUint32(20)>=300&&dv.getUint32(16)<=2000&&dv.getUint32(20)<=2000)return 'image/png';
+ if(bytes[0]===71&&bytes[1]===73&&bytes[2]===70&&bytes[3]===56&&(bytes[4]===55||bytes[4]===57)&&bytes[5]===97&&dv.getUint16(6,true)>=300&&dv.getUint16(8,true)>=300&&dv.getUint16(6,true)<=2000&&dv.getUint16(8,true)<=2000)return 'image/gif';
+ return null;
+}
+async function qpfFrame(origin,issue,lead,env,ctx){
+ const cache=caches.default,cacheKey=new Request(origin+'/cache/kma-qpf-b-v1/'+issue+'/'+lead),cached=await cache.match(cacheKey);if(cached)return cached;
+ const r=await fetch(qpfURL(issue,lead,env.KMA_API_HUB_KEY),{signal:AbortSignal.timeout(4500),redirect:'error',headers:{Accept:'image/png,image/gif'}});
+ if(r.status===401||r.status===403)throw Error('auth');
+ if(!r.ok||Number(r.headers.get('Content-Length'))>QPF_LIMIT||!/^image\/(?:png|gif)(?:;|$)/i.test(r.headers.get('Content-Type')||''))return null;
+ const bytes=new Uint8Array(await r.arrayBuffer()),type=qpfImageType(bytes);if(!type)return null;
+ const response=new Response(bytes,{headers:{...headers(),'Content-Type':type,'Cache-Control':'public, max-age=600'}});
+ ctx.waitUntil(cache.put(cacheKey,response.clone()));return response;
+}
+async function kmaQpf(req,u,env,ctx){
+ if(!env.KMA_API_HUB_KEY)return reply({error:'KMA_API_HUB_KEY not configured'},503);
+ const now=Date.now(),frame=u.searchParams.has('issue')||u.searchParams.has('lead');
+ if(frame){
+  const issue=Number(u.searchParams.get('issue')),lead=Number(u.searchParams.get('lead'));
+  if(!qpfIssueValid(issue,now)||!qpfLeadValid(lead))return reply({error:'Invalid QPF frame'},400);
+  try{return await qpfFrame(u.origin,issue,lead,env,ctx)||reply({error:'Forecast image unavailable'},502)}catch(e){return reply({error:e.message==='auth'?'KMA API authorization required':'Forecast image unavailable'},e.message==='auth'?403:502)}
+ }
+ const cache=caches.default,key=new Request(u.origin+'/cache/kma-qpf-list-v1'),cached=await cache.match(key);if(cached)return cached;
+ if(env.API_LIMIT){const lim=await env.API_LIMIT.limit({key:req.headers.get('CF-Connecting-IP')||'unknown'});if(!lim.success)return reply({error:'Rate limit'},429)}
+ // Probe a recent issue with sufficient preparation time; verify its first future frame.
+ // Every image is separately validated and cached, only future valid times enter the manifest.
+ for(const issue of kmaRainCandidates(now).slice(1,5)){
+  const leads=qpfLeads(issue,now);if(leads.length<2)continue;
+  try{
+   const first=await qpfFrame(u.origin,issue,leads[0],env,ctx);if(!first)continue;
+   const response=reply({source:'KMA',model:'B',issuedAt:issue,fetchedAt:now,leads});
+   response.headers.set('Cache-Control','public,max-age=60');ctx.waitUntil(cache.put(key,response.clone()));return response;
+  }catch(e){if(e.message==='auth')return reply({error:'KMA API authorization required'},403)}
+ }
+ return reply({error:'Recent QPF images unavailable'},502);
+}
+
 export default {async fetch(req,env,ctx){const u=new URL(req.url);if(req.method==='OPTIONS')return new Response(null,{headers:headers()});if(req.method!=='GET'||u.pathname!=='/api')return reply({error:'Not found'},404);
+ if(u.searchParams.get('kmaQpf')==='1')return kmaQpf(req,u,env,ctx);
  if(u.searchParams.get('kmaRain')==='1')return kmaRainMap(req,u,env,ctx);
  if(u.searchParams.get('satelliteMap')==='1')return satelliteMap(req,u,env,ctx);
  if(u.searchParams.get('radarMap')==='1')return radarMap(req,u,env,ctx);
