@@ -357,3 +357,5 @@ footer details>div{margin-top:6px}
 .air-retry-button{font-size:11px;padding:5px 8px;white-space:nowrap;flex:none}
 .air-retry-button:disabled{opacity:.55}
 .map-status-row{min-height:37px}
+
+.daily-cache-status{font-size:12px;margin-top:9px;color:var(--muted);overflow-wrap:anywhere}
