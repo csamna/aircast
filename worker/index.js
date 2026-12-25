@@ -256,7 +256,31 @@ async function satelliteMap(req,u,env,ctx){
   const response=reply(data);response.headers.set('Cache-Control','public, max-age=120');ctx.waitUntil(cache.put(key,response.clone()));return response;
  }catch(e){return reply({error:'Satellite map unavailable',diagnostic:safeError(e)},502)}
 }
+// Weather Nuri publishes a timestamped, animated 500×520 radar prediction GIF.
+// Fixed public source only; bounded lookback, content checks and shared cache.
+const KMA_RAIN_STEP=10*60000,KMA_RAIN_LIMIT=12*1024*1024;
+export function kmaRainCandidates(now){const t=Math.floor(now/KMA_RAIN_STEP)*KMA_RAIN_STEP;return Array.from({length:6},(_,i)=>t-i*KMA_RAIN_STEP)}
+export function kmaRainUpstream(t){return 'https://www.weather.go.kr/w/repositary/image/rdr/img/qpr_'+radarKstStamp(t)+'.gif'}
+export function validKmaRainGif(bytes){
+ return bytes.length>=14&&bytes.length<=KMA_RAIN_LIMIT&&bytes[0]===71&&bytes[1]===73&&bytes[2]===70&&bytes[3]===56&&(bytes[4]===55||bytes[4]===57)&&bytes[5]===97&&(bytes[6]|bytes[7]<<8)===500&&(bytes[8]|bytes[9]<<8)===520;
+}
+async function kmaRainMap(req,u,env,ctx){
+ const cache=caches.default,key=new Request(u.origin+'/cache/kma-rain-gif-v1'),cached=await cache.match(key);if(cached)return cached;
+ if(env.API_LIMIT){const lim=await env.API_LIMIT.limit({key:req.headers.get('CF-Connecting-IP')||'unknown'});if(!lim.success)return reply({error:'Rate limit'},429)}
+ for(const issue of kmaRainCandidates(Date.now())){
+  try{
+   const r=await fetch(kmaRainUpstream(issue),{signal:AbortSignal.timeout(3000),headers:{Accept:'image/gif'}});
+   if(!r.ok||!/^image\/gif/i.test(r.headers.get('Content-Type')||'')||Number(r.headers.get('Content-Length'))>KMA_RAIN_LIMIT)continue;
+   const bytes=new Uint8Array(await r.arrayBuffer());if(!validKmaRainGif(bytes))continue;
+   const h={...headers(),'Content-Type':'image/gif','Access-Control-Expose-Headers':'X-Aircast-Issued-At','X-Aircast-Issued-At':String(issue),'Cache-Control':'public, max-age=120'};
+   const response=new Response(bytes,{headers:h});ctx.waitUntil(cache.put(key,response.clone()));return response;
+  }catch(e){}
+ }
+ return reply({error:'KMA rain prediction unavailable'},502);
+}
+
 export default {async fetch(req,env,ctx){const u=new URL(req.url);if(req.method==='OPTIONS')return new Response(null,{headers:headers()});if(req.method!=='GET'||u.pathname!=='/api')return reply({error:'Not found'},404);
+ if(u.searchParams.get('kmaRain')==='1')return kmaRainMap(req,u,env,ctx);
  if(u.searchParams.get('satelliteMap')==='1')return satelliteMap(req,u,env,ctx);
  if(u.searchParams.get('radarMap')==='1')return radarMap(req,u,env,ctx);
  if(!env.DATA_GO_KR_KEY)return reply({error:'DATA_GO_KR_KEY not configured'},503);

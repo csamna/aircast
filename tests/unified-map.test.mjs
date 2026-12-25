@@ -4,7 +4,8 @@ import {normalizeUnifiedSelection as norm,unifiedLayer} from '../unified-map.js'
 import {setupMapPlayer} from '../map-player.js';
 assert.equal(unifiedLayer(norm()).id,'airObs');
 assert.equal(unifiedLayer(norm({topic:'air',mode:'fc'})).id,'airFc');
-assert.equal(unifiedLayer(norm({topic:'rain',mode:'fc'})).id,'rainFc');
+assert.equal(unifiedLayer(norm({topic:'rain',mode:'fc'})).id,'kmaRain');
+assert.equal(unifiedLayer(norm({topic:'rain',mode:'fc',rainSource:'model'})).id,'rainFc');
 assert.equal(unifiedLayer(norm({topic:'cloud',mode:'fc'})).id,'sat');
 assert.equal(unifiedLayer(norm({topic:'wind',mode:'obs'})).id,'wind');
 assert.equal(norm({pm:'invalid'}).pm,'pm25');

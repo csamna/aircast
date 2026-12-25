@@ -1,3 +1,4 @@
+import {fetchKmaRain,KMA_RAIN_PAGE} from './kma-rain-map.js';
 import {fetchRainFrames,RAIN_BANDS,RAIN_STEP,rainBand} from './rain-map.js';
 import {setupMapPlayer,setMapMessage} from './map-player.js';
 import {forecastMapURL,validateForecastMap,closestForecastFrame,forecastStamp} from './forecast-map.js';
@@ -11,11 +12,12 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const format=t=>forecastStamp(t)+' KST';
 export function normalizeUnifiedSelection(s={}){
  const topic=pick(s?.topic,Object.keys(modes),'air');
- return {topic,mode:pick(s?.mode,modes[topic],modes[topic][0]),pm:pick(s?.pm,['pm10','pm25'],'pm25'),region:pick(s?.region,['korea','asia'],'korea'),radar:pick(s?.radar,['hsr','snow'],'hsr'),sat:pick(s?.sat,['rgb-cs','ir105'],'rgb-cs'),area:pick(s?.area,['ko020lc','ea020lc'],'ko020lc')};
+ return {topic,mode:pick(s?.mode,modes[topic],modes[topic][0]),pm:pick(s?.pm,['pm10','pm25'],'pm25'),region:pick(s?.region,['korea','asia'],'korea'),rainSource:pick(s?.rainSource,['kma','model'],'kma'),radar:pick(s?.radar,['hsr','snow'],'hsr'),sat:pick(s?.sat,['rgb-cs','ir105'],'rgb-cs'),area:pick(s?.area,['ko020lc','ea020lc'],'ko020lc')};
 }
 export function unifiedLayer(s){
  if(s.topic==='air'&&s.mode==='obs')return {id:'airObs',title:'실측 대기질',provider:'에어코리아',geo:true,ttl:300000,source:'에어코리아 · 측정소별 관측 · 시각은 측정소마다 다를 수 있음'};
  if(s.topic==='air')return {id:'airFc',title:'미세먼지 예측',provider:'에어코리아',ttl:600000,source:'국립환경과학원 · 모델 예측 · 원본 영상 (배경 포함)'};
+ if(s.topic==='rain'&&s.mode==='fc'&&s.rainSource==='kma')return {id:'kmaRain',title:'초단기 강수 예측',provider:'기상청',ttl:120000,source:'기상청 날씨누리 · 레이더 기반 초단기 강수 예측 · 원본 영상 (실황 및 예측)'};
  if(s.topic==='rain'&&s.mode==='fc')return {id:'rainFc',title:'시간별 강수 예측',provider:'Open-Meteo',geo:true,ttl:3600000,source:'Open-Meteo · 시간별 모델 강수량 · 약 0.5° 간격 표본 · 표시 시각까지 1시간 누적 (레이더 관측 아님)'};
  if(s.topic==='rain')return {id:'radar',title:'강수 레이더',provider:'기상청',ttl:120000,source:'기상청 기상레이더센터 · 관측 원본 영상 (배경 포함)'};
  if(s.topic==='cloud')return {id:'sat',title:'위성 관측',provider:'기상청',ttl:300000,source:'기상청 · 천리안 2A호 · 관측 원본 영상 (배경 포함)'};
@@ -23,11 +25,13 @@ export function unifiedLayer(s){
 }
 export function setupUnifiedMap({loadLeaflet,getProxy,getScale,getPlace,read,write,air}){
  const $=id=>document.getElementById(id),geo=$('unified-geo-stage'),image=$('unified-map-stage'),status=$('unified-map-status'),stamp=$('unified-map-stamp'),refreshButton=$('unified-refresh');
- let selection=normalizeUnifiedSelection(read('unifiedMapSelection',{})),active=false,map,L,layer,currentFrame=null,serial=0,abort=null,loading=null,windMarkers=new Map(),rainCells=new Map(),stationMarkers=[],rainRenderer=null;
+ let selection=normalizeUnifiedSelection(read('unifiedMapSelection',{})),active=false,map,L,layer,currentFrame=null,serial=0,abort=null,loading=null,windMarkers=new Map(),rainCells=new Map(),stationMarkers=[],rainRenderer=null,objectURLs=[];
  const cache=new Map();
- const player=setupMapPlayer({prefix:'unified-map',format,renderData});
+ const player=setupMapPlayer({prefix:'unified-map',format:t=>unifiedLayer(selection).id==='kmaRain'?'영상 '+t+'번':format(t),renderData});
+ function releaseURLs(){for(const url of objectURLs)URL.revokeObjectURL(url);objectURLs=[]}
+ function objectURL(blob){const url=URL.createObjectURL(blob);objectURLs.push(url);return url}
  function group(key,values){
-  const el=document.createElement('div');el.className='hourly-view-switch';el.setAttribute('role','group');el.setAttribute('aria-label',({pm:'미세먼지 종류',region:'지도 범위',radar:'레이더 종류',sat:'위성 종류',area:'위성 범위'})[key]);
+  const el=document.createElement('div');el.className='hourly-view-switch';el.setAttribute('role','group');el.setAttribute('aria-label',({pm:'미세먼지 종류',region:'지도 범위',rainSource:'강수 예측 출처',radar:'레이더 종류',sat:'위성 종류',area:'위성 범위'})[key]);
   for(const [v,label] of values){const b=document.createElement('button');b.type='button';b.textContent=label;b.setAttribute('aria-pressed',String(selection[key]===v));b.onclick=()=>change({[key]:v});el.append(b)}
   return el;
  }
@@ -39,16 +43,17 @@ export function setupUnifiedMap({loadLeaflet,getProxy,getScale,getPlace,read,wri
   else el.textContent='색상 범례는 원본 영상에 표시됩니다.';
  }
  function controls(){
-  const spec=unifiedLayer(selection);$('unified-title').textContent=spec.title;$('unified-provider').textContent=spec.provider;$('unified-source').textContent=spec.source;
+  const spec=unifiedLayer(selection);$('unified-title').textContent=spec.title;$('unified-provider').textContent=spec.provider;$('unified-source').textContent=spec.source;if(spec.id==='kmaRain'){const a=document.createElement('a');a.href=KMA_RAIN_PAGE;a.target='_blank';a.rel='noopener';a.textContent='원본';$('unified-source').append(' · ',a)}
   document.querySelectorAll('[data-unified-topic]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.unifiedTopic===selection.topic)));
   document.querySelectorAll('[data-unified-mode]').forEach(b=>{b.disabled=!modes[selection.topic].includes(b.dataset.unifiedMode);b.setAttribute('aria-pressed',String(b.dataset.unifiedMode===selection.mode));b.title=b.disabled?'자료 미연결':'';});
   const options=[];
   if(selection.topic==='air')options.push(group('pm',[['pm10','PM10'],['pm25','PM2.5']]));
   if(spec.id==='airFc')options.push(group('region',[['korea','한반도'],['asia','동아시아']]));
+  if(selection.topic==='rain'&&selection.mode==='fc')options.push(group('rainSource',[['kma','기상청 · 초단기'],['model','Open-Meteo · 시간별']]));
   if(spec.id==='radar')options.push(group('radar',[['hsr','강수강도'],['snow','눈·비 구분']]));
   if(spec.id==='sat')options.push(group('sat',[['rgb-cs','구름 강조'],['ir105','적외']]),group('area',[['ko020lc','한반도'],['ea020lc','동아시아']]));
   $('unified-options').replaceChildren(...options);geo.hidden=!spec.geo;image.hidden=!!spec.geo;$('unified-nav').hidden=!spec.geo;legend();
-  $('unified-info').textContent=spec.id==='airObs'?'현재 관측만 제공 · 과거 자료 연결 예정':spec.id==='rainFc'?'기상청 초단기 영상은 별도 연결 예정':modes[selection.topic].length===1?(selection.mode==='obs'?'예측 자료 연결 예정':'관측 자료 연결 예정'):'';
+  $('unified-info').textContent=spec.id==='airObs'?'현재 관측만 제공 · 과거 자료 연결 예정':spec.id==='kmaRain'?'원본 영상 내 시각 확인':modes[selection.topic].length===1?(selection.mode==='obs'?'예측 자료 연결 예정':'관측 자료 연결 예정'):'';
  }
  function nationwide(){map?.fitBounds([[33.1,125],[38.65,130.2]],{padding:[12,12],animate:false})}
  function local(){const p=getPlace();if(p&&p.lat>=32&&p.lat<=39.5&&p.lon>=124&&p.lon<=132)map?.setView([p.lat,p.lon],12,{animate:false});else nationwide()}
@@ -104,6 +109,24 @@ export function setupUnifiedMap({loadLeaflet,getProxy,getScale,getPlace,read,wri
  }
  function render(data,s,spec,failed=false){
   let frames=[],detail='',position=0;
+  if(spec.id==='kmaRain'){
+   player.clear();releaseURLs();const sourceTime=format(data.issue);
+   if(data.frames?.length){
+    frames=data.frames.map((blob,i)=>({time:i+1,url:objectURL(blob),alt:'기상청 원본 예측 영상 '+(i+1)+'/'+data.frames.length}));
+    setMapMessage(stamp,'기준 '+sourceTime);
+    player.setFrames(frames,0);
+    $('unified-start').textContent='1 / '+frames.length;$('unified-end').textContent=frames.length+' / '+frames.length;
+    $('unified-info').textContent='영상 내 시각 확인 · 첫 장은 실황';
+   }else{
+    const img=new Image();img.alt='기상청 원본 자동 재생 강수 예측 영상';img.src=data.blob?objectURL(data.blob):data.url;
+    image.replaceChildren(img);$('unified-map-time').textContent='기준 '+forecastStamp(data.issue);
+    $('unified-start').textContent='';$('unified-end').textContent='';setMapMessage(stamp,'원본 자동 반복');
+    $('unified-info').textContent='원본 GIF 재생 · 1회·시간 이동은 중계 서버 및 GIF 분해 지원 필요';
+    img.onerror=()=>{if(active&&image.contains(img))setMapMessage(status,'원본 영상 로딩 실패 · 갱신하여 재시도','error')};
+   }
+   setMapMessage(status,failed?'저장 영상 · 기준 '+sourceTime:'',failed?'error':'normal');
+   return;
+  }
   if(spec.id==='airObs'){frames=[{time:data.fetchedAt,stations:data.stations}];detail=data.stations.length+'개 측정소 · 조회 시각'}
   else if(spec.id==='airFc'){frames=data.series[s.region]?.[s.pm]||[];detail='발표 '+format(data.issuedAt);position=closestForecastFrame(frames,Date.now())}
   else if(spec.id==='radar'){frames=data.frames.map(t=>({time:t,url:radarImageURL(s.radar,t)}));position=frames.length-1;detail='최근 관측'}
@@ -117,6 +140,7 @@ export function setupUnifiedMap({loadLeaflet,getProxy,getScale,getPlace,read,wri
  function request(s,spec){const proxy=getProxy();switch(spec.id){
   case 'airObs':return {key:spec.id+proxy,url:()=>air.mapURL(proxy),validate:d=>air.validMapPayload(d)?d:null};
   case 'airFc':return {key:spec.id+proxy,url:()=>forecastMapURL(proxy),validate:validateForecastMap};
+  case 'kmaRain':return {key:spec.id+proxy,load:signal=>fetchKmaRain(proxy,signal)};
   case 'rainFc':return {key:spec.id,load:fetchRainFrames};
   case 'radar':return {key:spec.id+proxy+s.radar,url:()=>radarMapURL(proxy,s.radar),validate:d=>validateRadarMap(d,s.radar)};
   case 'sat':return {key:spec.id+proxy+s.area+s.sat,url:()=>satelliteMapURL(proxy,s.area,s.sat),validate:d=>validateSatelliteMap(d,s.area,s.sat)};
@@ -129,14 +153,14 @@ export function setupUnifiedMap({loadLeaflet,getProxy,getScale,getPlace,read,wri
   const work=(async()=>{try{
    await Promise.resolve();
    if(spec.geo)await ensureMap();if(id!==serial||!active)return;
-   if(!force&&saved&&Date.now()-saved.at<spec.ttl){if(!player.frames.length||spec.geo)render(saved.data,s,spec);else setMapMessage(status,'');return}
+   if(!force&&saved&&Date.now()-saved.at<spec.ttl){if((!player.frames.length&&!(spec.id==='kmaRain'&&image.querySelector('img')))||spec.geo)render(saved.data,s,spec);else setMapMessage(status,'');return}
    const timer=setTimeout(()=>controller.abort(),32000);let data;
    try{if(req.load)data=await req.load(controller.signal);else{const r=await fetch(req.url(),{signal:controller.signal});if(!r.ok)throw Error('자료 조회 실패');data=req.validate(await r.json());if(!data)throw Error('유효한 자료가 없습니다.')}}finally{clearTimeout(timer)}
    if(id!==serial||!active)return;cache.set(req.key,{data,at:Date.now()});if(cache.size>10)cache.delete(cache.keys().next().value);render(data,s,spec);
   }catch(e){if(id!==serial||!active)return;if(saved)render(saved.data,s,spec,true);else setMapMessage(status,e?.name==='AbortError'?'자료 조회 시간 초과':'자료 조회 실패 · 갱신하여 재시도','error')}
   finally{if(id===serial){loading=null;refreshButton.disabled=false}}})();loading=work;return work;
  }
- function clear(){serial++;abort?.abort();loading=null;player.clear();resetLayer();$('unified-start').textContent='';$('unified-end').textContent='';setMapMessage(stamp,'');setMapMessage(status,'')}
+ function clear(){serial++;abort?.abort();loading=null;player.clear();releaseURLs();resetLayer();$('unified-start').textContent='';$('unified-end').textContent='';setMapMessage(stamp,'');setMapMessage(status,'')}
  function change(patch){clear();selection=normalizeUnifiedSelection({...selection,...patch});write('unifiedMapSelection',selection);controls();void refresh()}
  document.querySelectorAll('[data-unified-topic]').forEach(b=>b.onclick=()=>{if(b.dataset.unifiedTopic!==selection.topic)change({topic:b.dataset.unifiedTopic,mode:undefined})});
  document.querySelectorAll('[data-unified-mode]').forEach(b=>b.onclick=()=>{if(b.dataset.unifiedMode!==selection.mode)change({mode:b.dataset.unifiedMode})});

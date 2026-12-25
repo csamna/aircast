@@ -1,0 +1,27 @@
+{
+  "version": "0.1.160",
+  "files": [
+    "index.html",
+    "app.js",
+    "style.css",
+    "pwa.js",
+    "manifest.webmanifest",
+    "icon-v111-192.png",
+    "icon-v111-512.png",
+    "air-cache.js",
+    "daily-air-cache.js",
+    "hourly-graphs.js",
+    "sun-data.js",
+    "history.js",
+    "air-map.js",
+    "forecast-map.js",
+    "radar-map.js",
+    "map-player.js",
+    "satellite-map.js",
+    "wind-map.js",
+    "unified-map.js",
+    "rain-map.js",
+    "kma-rain-map.js"
+  ]
+}
+
