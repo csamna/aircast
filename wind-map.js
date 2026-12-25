@@ -4,6 +4,8 @@ export const WIND_COORDS=Array.from({length:7},(_,i)=>33+i).flatMap(lat=>Array.f
 export const WIND_COLORS=['#2874aa','#218c77','#927521','#c46a32','#ad3748'];
 export function windColor(v){return WIND_COLORS[v<2?0:v<5?1:v<9?2:v<14?3:4]}
 export function windBearing(from){return (from+180)%360}
+// Broad triangular head and thick shaft remain visible over detailed tiles.
+export function windArrowSize(speed,zoom=6){const scale=zoom<=4?.72:zoom===5?.88:1;return Math.round((27+Math.min(speed,15)*.75)*scale)}
 export function windURL(){
  const u=new URL('https://api.open-meteo.com/v1/forecast');
  u.search=new URLSearchParams({latitude:WIND_COORDS.map(p=>p[0]).join(','),longitude:WIND_COORDS.map(p=>p[1]).join(','),hourly:'wind_speed_10m,wind_direction_10m',wind_speed_unit:'ms',timezone:'GMT',forecast_hours:'25',cell_selection:'nearest'});return u;
@@ -38,8 +40,8 @@ export function setupWindMap({loadLeaflet}){
  function render(){
   if(!active||!map||!frames[index])return;const f=frames[index];layer.clearLayers();time.textContent=format(f.time);
   for(const p of f.points){
-   const color=windColor(p.speed),deg=windBearing(p.direction),size=Math.round(15+Math.min(p.speed,15)*.55),calm=p.speed<.3;
-   const icon=L.divIcon({className:'wind-grid-icon',html:'<span class="wind-grid-arrow" style="color:'+color+';font-size:'+size+'px;transform:rotate('+deg+'deg)">'+(calm?'•':'↑')+'</span>',iconSize:[28,28],iconAnchor:[14,14]});
+   const color=windColor(p.speed),deg=windBearing(p.direction),size=windArrowSize(p.speed,map.getZoom?.()??6),calm=p.speed<.3;
+   const icon=L.divIcon({className:'wind-grid-icon',html:'<span class="wind-grid-arrow'+(calm?' wind-grid-calm':'')+'" style="--wind-color:'+color+';--wind-size:'+size+'px;transform:rotate('+deg+'deg)"><span></span></span>',iconSize:[44,44],iconAnchor:[22,22]});
    L.marker([p.lat,p.lon],{icon,title:p.speed.toFixed(1)+' m/s · 풍향 '+Math.round(p.direction)+'°',keyboard:true}).bindPopup('<b>'+p.speed.toFixed(1)+' m/s</b><br>풍향 '+Math.round(p.direction)+'° (불어오는 방향)<br>지상 10m 모델 예보').addTo(layer);
   }
   setMapMessage($('stamp'),f.points.length+'개 표본 · 지상 10m');controls();
@@ -48,7 +50,7 @@ export function setupWindMap({loadLeaflet}){
   if(map)return;L=await loadLeaflet();if(!active||map)return;
   map=L.map(stage,{minZoom:4,maxZoom:9,maxBounds:[[29,119],[43,137]],maxBoundsViscosity:.7});
   map.attributionControl.setPrefix(false);L.tileLayer(TILES,{attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',maxZoom:9,keepBuffer:1,updateWhenIdle:true}).addTo(map);
-  layer=L.layerGroup().addTo(map);map.fitBounds([[33,124],[39,132]],{padding:[16,16],animate:false});
+  layer=L.layerGroup().addTo(map);map.on?.('zoomend',render);map.fitBounds([[33,124],[39,132]],{padding:[16,16],animate:false});
  }
  function seek(i){if(!frames.length)return;index=Math.max(0,Math.min(frames.length-1,Math.trunc(Number(i)||0)));render()}
  function schedule(){clearTimeout(timer);if(!mode||!active)return;if(mode==='once'&&index===frames.length-1){stop();return}timer=setTimeout(()=>{seek((index+1)%frames.length);schedule()},600)}

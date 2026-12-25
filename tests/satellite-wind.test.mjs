@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import worker,{satelliteManifest,radarKstStamp} from '../worker/index.js';
 import {satelliteFrame,validateSatelliteMap,satelliteMapURL,setupSatelliteMap} from '../satellite-map.js';
-import {windURL,validateWind,windBearing,windColor,WIND_COORDS,setupWindMap} from '../wind-map.js';
+import {windURL,validateWind,windBearing,windColor,windArrowSize,WIND_COORDS,setupWindMap} from '../wind-map.js';
 const now=Date.now(),last=Math.floor(now/120000)*120000;
 const row=(time,area='ko020lc',kind='rgb-cs')=>{const a=area.slice(0,2),utc=new Date(time).toISOString().slice(0,16).replace(/\D/g,'');return {tm:radarKstStamp(time),url:'/w/repositary/image/sat/gk2a/'+a.toUpperCase()+'/gk2a_ami_le1b_'+kind+'_'+a+(kind==='rgb-cs'?'005':'020')+'lc_'+utc+(kind==='rgb-cs'?'.thn.jpg':'.png')}};
 const rows=Array.from({length:24},(_,i)=>row(last-i*120000));
@@ -16,7 +16,7 @@ assert.equal(satelliteMapURL('https://worker.test','ko020lc','rgb-cs').searchPar
 assert.throws(()=>satelliteMapURL('https://worker.test','unknown','rgb-cs'));
 const ir=Array.from({length:24},(_,i)=>row(last-i*600000,'ea020lc','ir105'));
 const a=satelliteManifest(ir,'ea020lc','ir105',now);assert.equal(a.frames.length,13);assert.ok(validateSatelliteMap(a,'ea020lc','ir105',now));
-const url=windURL();assert.equal(url.searchParams.get('latitude').split(',').length,63);assert.equal(url.searchParams.get('wind_speed_unit'),'ms');assert.equal(windBearing(0),180);assert.equal(windBearing(270),90);assert.notEqual(windColor(1),windColor(20));
+const url=windURL();assert.equal(url.searchParams.get('latitude').split(',').length,63);assert.equal(url.searchParams.get('wind_speed_unit'),'ms');assert.equal(windBearing(0),180);assert.equal(windBearing(270),90);assert.notEqual(windColor(1),windColor(20));assert.ok(windArrowSize(15,6)>windArrowSize(1,6));assert.ok(windArrowSize(10,6)>windArrowSize(10,4));
 const t=Math.floor(now/3600000)*3600000,times=Array.from({length:25},(_,i)=>new Date(t+i*3600000).toISOString().slice(0,16));
 const wind=WIND_COORDS.map(([latitude,longitude])=>({latitude,longitude,utc_offset_seconds:0,hourly_units:{wind_speed_10m:'m/s',wind_direction_10m:'°'},hourly:{time:times,wind_speed_10m:times.map(()=>4),wind_direction_10m:times.map(()=>270)}}));
 assert.equal(validateWind(wind,now).length,25);assert.equal(validateWind(wind,now)[0].points.length,63);
@@ -35,10 +35,11 @@ try{
  globalThis.fetch=async()=>new Response(JSON.stringify(m));
  const sat=setupSatelliteMap({getProxy:()=>'https://worker.test',read:(k,d)=>saved.get(k)??d,write:(k,v)=>saved.set(k,v)});
  sat.setActive(true);await new Promise(r=>setImmediate(r));assert.equal(images.length,4);assert.match(images[0].url,/gk2a_ami/);for(let i=0;i<images.length;i++)if(images[i].onload)images[i].onload();assert.equal(el('satellite-map-play').disabled,false);sat.setActive(false);
- let markers=0;const layer={clearLayers(){markers=0},addTo(){return this}},map={attributionControl:{setPrefix(){}},fitBounds(){},invalidateSize(){}};
- const L={map:()=>map,tileLayer:()=>({addTo(){}}),layerGroup:()=>layer,divIcon:x=>x,marker:()=>({bindPopup(){return this},addTo(){markers++;return this}})};
+ let markers=0,icons=[];const layer={clearLayers(){markers=0},addTo(){return this}},map={attributionControl:{setPrefix(){}},fitBounds(){},invalidateSize(){}};
+ const L={map:()=>map,tileLayer:()=>({addTo(){}}),layerGroup:()=>layer,divIcon:x=>{icons.push(x);return x},marker:()=>({bindPopup(){return this},addTo(){markers++;return this}})};
  globalThis.fetch=async()=>new Response(JSON.stringify(wind));
- const w=setupWindMap({loadLeaflet:async()=>L});w.setActive(true);await new Promise(r=>setImmediate(r));assert.equal(markers,62);assert.equal(el('wind-map-play').disabled,false);el('wind-map-next').onclick();assert.equal(markers,63);el('wind-map-loop').onclick();assert.equal(el('wind-map-loop').attrs['aria-pressed'],'true');w.setActive(false);assert.equal(el('wind-map-loop').attrs['aria-pressed'],'false');
+ const w=setupWindMap({loadLeaflet:async()=>L});w.setActive(true);await new Promise(r=>setImmediate(r));assert.equal(markers,62);assert.match(icons[0].html,/wind-grid-arrow/);assert.match(icons[0].html,/--wind-size/);assert.doesNotMatch(icons[0].html,/↑/);assert.equal(el('wind-map-play').disabled,false);el('wind-map-next').onclick();assert.equal(markers,63);el('wind-map-loop').onclick();assert.equal(el('wind-map-loop').attrs['aria-pressed'],'true');w.setActive(false);assert.equal(el('wind-map-loop').attrs['aria-pressed'],'false');
+ const style=fs.readFileSync(new URL('../style.css',import.meta.url),'utf8');assert.match(style,/\.wind-grid-arrow>span\{[^}]*clip-path:polygon/);assert.match(style,/\.wind-grid-arrow\{[^}]*drop-shadow/);
  const html=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8'),js=fs.readFileSync(new URL('../air-map.js',import.meta.url),'utf8'),v=JSON.parse(fs.readFileSync(new URL('../version.json',import.meta.url),'utf8'));
  for(const name of ['satellite','wind']){assert.match(html,new RegExp('data-map-view="'+name+'"'));assert.match(js,new RegExp(name+"\\.setActive\\(mapOpen&&view==='"+name+"'\\)"));assert.ok(v.files.includes(name+'-map.js'))}
  console.log('PASS: official satellite paths/time validation, sampling, proxy/cache, satellite playback, wind coordinates/time/units/direction/missing values, wind map controls and integration');

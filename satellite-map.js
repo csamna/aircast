@@ -41,7 +41,7 @@ export function setupSatelliteMap({getProxy,read,write}){
   const id=++serial,a=area,k=kind;setMapMessage(status,'위성 영상 목록 불러오는 중…');
   const work=(async()=>{try{
    const r=await fetch(satelliteMapURL(proxy,a,k),{signal:AbortSignal.timeout(20000)});
-   if(r.status===400||r.status===404)throw Error('Cloudflare 중계 서버 업데이트가 필요합니다.');
+   if(r.status===400||r.status===404)throw Error('Worker 업데이트 필요');
    if(!r.ok)throw Error('기상청 위성 영상을 불러오지 못했습니다.');
    const frames=validateSatelliteMap(await r.json(),a,k);if(!frames)throw Error('최근 위성 관측 영상이 없습니다.');
    if(id!==serial)return;cache.set(key,{frames,at:Date.now()});if(!active)return;
