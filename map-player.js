@@ -1,4 +1,5 @@
 // Shared, bounded image preloader and player. Only the active series is kept in memory.
+export function setMapMessage(element,message){element.textContent=message;element.title=message}
 export function setupMapPlayer({prefix,format,interval=600,concurrency=4}){
  const $=suffix=>document.getElementById(prefix+'-'+suffix);
  const stage=$('stage'),time=$('time'),progress=$('progress'),slider=$('slider'),once=$('play'),loop=$('loop'),prev=$('prev'),next=$('next');
@@ -18,6 +19,7 @@ export function setupMapPlayer({prefix,format,interval=600,concurrency=4}){
   else if(failed)progress.textContent='영상 '+ready+'/'+total+'장 준비 · '+failed+'장 로딩 실패 (새로고침하여 재시도)';
   else progress.textContent='';
   if(entry(current())?.state==='failed')progress.textContent=(progress.textContent?progress.textContent+' · ':'')+'선택한 영상 표시 불가';
+  progress.title=progress.textContent;
   stage.setAttribute('aria-busy',String(!!current()&&['queued','loading'].includes(entry(current())?.state)));
  }
  function stop(){mode=null;clearTimeout(timer);timer=null;controls()}

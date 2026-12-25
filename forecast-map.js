@@ -1,4 +1,4 @@
-import {setupMapPlayer} from './map-player.js';
+import {setupMapPlayer,setMapMessage} from './map-player.js';
 // The official forecast images keep their source colours, map, legend and timestamp.
 const TTL=10*60*1000,HOUR=3600000;
 const REGION=['korea','asia'],POLLUTANT=['pm10','pm25'];
@@ -47,8 +47,8 @@ export function setupForecastMap({getProxy,read,write}){
  function series(){return (cache?.data.series[region]?.[pollutant]||[]).map(f=>({...f,alt:(region==='korea'?'한반도':'동아시아')+' '+(pollutant==='pm10'?'PM10':'PM2.5')+' '+forecastStamp(f.time)+' KST 예측모델'}))}
  function selectSeries(target=Date.now()){
   const frames=series();controls();
-  if(!frames.length){player.clear();status.textContent='선택한 예측 영상이 제공되지 않습니다.';return}
-  issue.textContent='발표 '+forecastStamp(cache.data.issuedAt)+' KST';status.textContent='';player.setFrames(frames,closestForecastFrame(frames,target));
+  if(!frames.length){player.clear();setMapMessage(status,'선택한 예측 영상이 제공되지 않습니다.');return}
+  setMapMessage(issue,'발표 '+forecastStamp(cache.data.issuedAt)+' KST');setMapMessage(status,'');player.setFrames(frames,closestForecastFrame(frames,target));
  }
  function choose(r,p){
   const target=player.selectedTime??Date.now();
@@ -58,11 +58,11 @@ export function setupForecastMap({getProxy,read,write}){
  async function refresh(force=false){
   if(!active)return;
   const proxy=getProxy();
-  if(proxy!==proxyKey){proxyKey=proxy;cache=null;loading=null;requestId++;player.clear();issue.textContent='';controls()}
+  if(proxy!==proxyKey){proxyKey=proxy;cache=null;loading=null;requestId++;player.clear();setMapMessage(issue,'');controls()}
   if(loading)return loading;
-  if(!proxy){status.textContent='중계 서버 주소를 설정해 주세요.';return}
+  if(!proxy){setMapMessage(status,'중계 서버 주소를 설정해 주세요.');return}
   if(!force&&cache&&Date.now()-cache.loadedAt<TTL){if(!player.frames.length)selectSeries();return}
-  const id=++requestId;status.textContent='예측 영상 목록 불러오는 중…';
+  const id=++requestId;setMapMessage(status,'예측 영상 목록 불러오는 중…');
   let work;work=(async()=>{try{
    const r=await fetch(forecastMapURL(proxy),{signal:AbortSignal.timeout(25000)});
    if(r.status===400||r.status===404)throw Error('Cloudflare 중계 서버 업데이트가 필요합니다.');
@@ -72,9 +72,9 @@ export function setupForecastMap({getProxy,read,write}){
    const same=cache?.data.issuedAt===data.issuedAt,target=same?(player.selectedTime??Date.now()):Date.now();
    cache={data,loadedAt:Date.now()};if(!active)return;
    if(!has(region,pollutant)){region=REGION.find(k=>POLLUTANT.some(p=>has(k,p)))||region;pollutant=POLLUTANT.find(k=>has(region,k))||pollutant}
-   if(same&&player.matches(series())&&(!force||!player.hasFailures)){status.textContent='';controls();return}
+   if(same&&player.matches(series())&&(!force||!player.hasFailures)){setMapMessage(status,'');controls();return}
    selectSeries(target);
-  }catch(e){if(id!==requestId||!active)return;status.textContent=(cache?'이전 발표 자료 · ':'')+(e?.message||'영상 조회 실패');controls()}
+  }catch(e){if(id!==requestId||!active)return;setMapMessage(status,(cache?'이전 발표 자료 · ':'')+(e?.message||'영상 조회 실패'));controls()}
   finally{if(id===requestId)loading=null}})();loading=work;return work;
  }
  buttons.forEach(b=>{b.onclick=()=>{if(b.dataset.forecastRegion)choose(b.dataset.forecastRegion,pollutant);else choose(region,b.dataset.forecastPollutant)}});

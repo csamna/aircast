@@ -1,4 +1,4 @@
-import {setupMapPlayer} from './map-player.js';
+import {setupMapPlayer,setMapMessage} from './map-player.js';
 // KMA Radar Center public observation frames. The original legend and image are preserved.
 const TTL=120000,MIN=60000;
 const BASE='https://radar.kma.go.kr/cgi-bin/center/';
@@ -28,30 +28,30 @@ export function setupRadarMap({getProxy,read,write}){
  function controls(){buttons.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.radarKind===kind)))}
  function series(data){return data.frames.map(t=>({time:t,url:radarImageURL(kind,t),alt:(kind==='hsr'?'강수강도':'눈·비 구분')+' '+format(t)+' 관측 영상'}))}
  function useData(data,target=null){
-  latest.textContent='최근 관측 '+format(data.frames.at(-1));status.textContent='';
+  setMapMessage(latest,'최근 관측 '+format(data.frames.at(-1)));setMapMessage(status,'');
   const i=target===null?data.frames.length-1:data.frames.reduce((b,t,n)=>Math.abs(t-target)<Math.abs(data.frames[b]-target)?n:b,0);
   player.setFrames(series(data),i);
  }
  async function refresh(force=false){
   if(!active)return;const proxy=getProxy();
-  if(proxy!==proxyKey){proxyKey=proxy;cache={};requestId++;loading=null;player.clear();latest.textContent='';controls()}
-  if(!proxy){status.textContent='중계 서버 주소를 설정해 주세요.';return}
+  if(proxy!==proxyKey){proxyKey=proxy;cache={};requestId++;loading=null;player.clear();setMapMessage(latest,'');controls()}
+  if(!proxy){setMapMessage(status,'중계 서버 주소를 설정해 주세요.');return}
   if(loading)return loading;
   const old=cache[kind],target=player.selectedTime;
   if(!force&&old&&Date.now()-old.loadedAt<TTL){if(!player.frames.length)useData(old.data,target);return}
-  const id=++requestId,k=kind;status.textContent='레이더 관측 목록 불러오는 중…';
+  const id=++requestId,k=kind;setMapMessage(status,'레이더 관측 목록 불러오는 중…');
   const work=(async()=>{try{
    const r=await fetch(radarMapURL(proxy,k),{signal:AbortSignal.timeout(32000)});
    if(r.status===400||r.status===404)throw Error('Cloudflare 중계 서버 업데이트가 필요합니다.');
    if(!r.ok)throw Error('기상청 레이더 관측 목록을 불러오지 못했습니다.');
    const data=validateRadarMap(await r.json(),k);if(!data)throw Error('최근 관측 영상이 제공되지 않습니다.');
    if(id!==requestId)return;cache[k]={data,loadedAt:Date.now()};if(!active)return;
-   if(player.matches(series(data))&&(!force||!player.hasFailures)){status.textContent='';return}
+   if(player.matches(series(data))&&(!force||!player.hasFailures)){setMapMessage(status,'');return}
    useData(data,old&&target!==old.data.frames.at(-1)?target:null);
-  }catch(e){if(id===requestId&&active){status.textContent=(old?'이전 조회 자료 · ':'')+(e?.message||'영상 조회 실패');controls()}}
+  }catch(e){if(id===requestId&&active){setMapMessage(status,(old?'이전 조회 자료 · ':'')+(e?.message||'영상 조회 실패'));controls()}}
   finally{if(id===requestId)loading=null}})();loading=work;return work;
  }
- buttons.forEach(b=>b.onclick=()=>{const k=b.dataset.radarKind;if(k===kind||!['hsr','snow'].includes(k))return;kind=k;write('radarMapKind',kind);requestId++;loading=null;player.clear();latest.textContent='';controls();void refresh()});
+ buttons.forEach(b=>b.onclick=()=>{const k=b.dataset.radarKind;if(k===kind||!['hsr','snow'].includes(k))return;kind=k;write('radarMapKind',kind);requestId++;loading=null;player.clear();setMapMessage(latest,'');controls();void refresh()});
  controls();
  return {setActive(on){if(active===on)return;active=on;if(on){void refresh()}else{player.clear()}} ,refresh};
 }
