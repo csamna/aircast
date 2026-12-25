@@ -3,7 +3,7 @@ export function setMapMessage(element,message){element.textContent=message;eleme
 export function setupMapPlayer({prefix,format,interval=600,concurrency=4}){
  const $=suffix=>document.getElementById(prefix+'-'+suffix);
  const stage=$('stage'),time=$('time'),progress=$('progress'),slider=$('slider'),once=$('play'),loop=$('loop'),prev=$('prev'),next=$('next');
- let frames=[],entries=new Map(),index=0,shownTime=null,mode=null,timer=null,generation=0,inFlight=0;
+ let frames=[],entries=new Map(),index=0,shownTime=null,mode=null,timer=null,generation=0,inFlight=0,shownImage=null,fadeTimer=null;
  const current=()=>frames[index],entry=f=>f&&entries.get(f.url);
  const readyIndices=()=>frames.flatMap((f,i)=>entry(f)?.state==='ready'?[i]:[]);
  const counts=()=>{let ready=0,failed=0;for(const e of entries.values()){if(e.state==='ready')ready++;if(e.state==='failed')failed++}return {ready,failed}};
@@ -23,9 +23,27 @@ export function setupMapPlayer({prefix,format,interval=600,concurrency=4}){
   stage.setAttribute('aria-busy',String(!!current()&&['queued','loading'].includes(entry(current())?.state)));
  }
  function stop(){mode=null;clearTimeout(timer);timer=null;controls()}
+ function clearVisual(){
+  clearTimeout(fadeTimer);fadeTimer=null;
+  if(shownImage)shownImage.className='';
+  shownImage=null;stage.replaceChildren();
+ }
  function display(){
   const f=current(),e=entry(f);
-  if(e?.state==='ready'){stage.replaceChildren(e.img);shownTime=f.time;time.textContent=format(f.time)}
+  if(e?.state==='ready'){
+   const img=e.img;
+   if(img!==shownImage){
+    clearTimeout(fadeTimer);fadeTimer=null;
+    const old=shownImage;shownImage=img;
+    if(old&&mode){
+     // Keep the previous frame opaque while the new, already loaded frame fades in.
+     old.className='';img.className='map-frame-incoming';
+     stage.replaceChildren(old,img);
+     fadeTimer=setTimeout(()=>{if(shownImage!==img)return;img.className='';if(typeof old.remove==='function')old.remove();else stage.replaceChildren(img);fadeTimer=null},180);
+    }else{img.className='';stage.replaceChildren(img)}
+   }
+   shownTime=f.time;time.textContent=format(f.time);
+  }
   controls();
  }
  function cancelPending(){
@@ -45,7 +63,7 @@ export function setupMapPlayer({prefix,format,interval=600,concurrency=4}){
     if(current()?.url===f.url)display();else controls();
     pump();
    };
-   img.onload=()=>finish(true);img.onerror=()=>finish(false);e.timer=setTimeout(()=>finish(false),15000);img.src=f.url;
+   img.onload=()=>{if(typeof img.decode==='function')img.decode().then(()=>finish(true),()=>finish(true));else finish(true)};img.onerror=()=>finish(false);e.timer=setTimeout(()=>finish(false),15000);img.src=f.url;
   }
   controls();
  }
@@ -62,12 +80,12 @@ export function setupMapPlayer({prefix,format,interval=600,concurrency=4}){
   stop();mode=key;seek(readyIndices()[0]);schedule();
  }
  function clear(){
-  stop();cancelPending();frames=[];entries.clear();index=0;shownTime=null;stage.replaceChildren();time.textContent='—';controls();
+  stop();cancelPending();frames=[];entries.clear();index=0;shownTime=null;clearVisual();time.textContent='—';controls();
  }
  function setFrames(list,position=0){
   stop();cancelPending();const old=entries;frames=list;entries=new Map();
   for(const f of frames){const e=old.get(f.url);entries.set(f.url,e?.state==='ready'?e:{state:'queued',img:null})}
-  shownTime=null;stage.replaceChildren();time.textContent='—';index=0;seek(position);controls();
+  shownTime=null;clearVisual();time.textContent='—';index=0;seek(position);controls();
  }
  slider.oninput=()=>{const value=Number(slider.value);stop();seek(value)};
  prev.onclick=()=>{stop();seek(index-1)};next.onclick=()=>{stop();seek(index+1)};

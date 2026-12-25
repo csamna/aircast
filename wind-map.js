@@ -4,6 +4,7 @@ export const WIND_COORDS=Array.from({length:7},(_,i)=>33+i).flatMap(lat=>Array.f
 export const WIND_COLORS=['#2874aa','#218c77','#927521','#c46a32','#ad3748'];
 export function windColor(v){return WIND_COLORS[v<2?0:v<5?1:v<9?2:v<14?3:4]}
 export function windBearing(from){return (from+180)%360}
+export function smoothWindRotation(previous,next){return previous+((next-previous+180)%360+360)%360-180}
 // Broad triangular head and thick shaft remain visible over detailed tiles.
 export function windArrowSize(speed,zoom=6){const scale=zoom<=4?.72:zoom===5?.88:1;return Math.round((27+Math.min(speed,15)*.75)*scale)}
 export function windURL(){
@@ -30,7 +31,7 @@ export function validateWind(data,now=Date.now()){
 const format=t=>new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Seoul',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(t)+' KST';
 export function setupWindMap({loadLeaflet}){
  const $=id=>document.getElementById('wind-map-'+id),stage=$('stage'),time=$('time'),status=$('status'),slider=$('slider'),once=$('play'),loop=$('loop'),prev=$('prev'),next=$('next');
- let active=false,map=null,L=null,layer=null,frames=[],index=0,loadedAt=0,loading=null,timer=null,mode=null,serial=0;
+ let active=false,map=null,L=null,layer=null,frames=[],index=0,loadedAt=0,loading=null,timer=null,mode=null,serial=0;const markers=new Map();
  function controls(){
   slider.disabled=frames.length<2;slider.max=String(Math.max(0,frames.length-1));slider.value=String(index);slider.setAttribute('aria-valuetext',frames[index]?format(frames[index].time):'자료 없음');
   for(const [b,k,label] of [[once,'once','1회'],[loop,'loop','반복']]){b.disabled=frames.length<2;b.textContent=mode===k?'❚❚ 정지':(k==='once'?'▶ ':'↻ ')+label;b.setAttribute('aria-pressed',String(mode===k));b.setAttribute('aria-label',label+' 재생'+(mode===k?' 정지':''))}
@@ -38,12 +39,22 @@ export function setupWindMap({loadLeaflet}){
  }
  function stop(){mode=null;clearTimeout(timer);timer=null;controls()}
  function render(){
-  if(!active||!map||!frames[index])return;const f=frames[index];layer.clearLayers();time.textContent=format(f.time);
+  if(!active||!map||!frames[index])return;const f=frames[index],seen=new Set();time.textContent=format(f.time);
   for(const p of f.points){
-   const color=windColor(p.speed),deg=windBearing(p.direction),size=windArrowSize(p.speed,map.getZoom?.()??6),calm=p.speed<.3;
-   const icon=L.divIcon({className:'wind-grid-icon',html:'<span class="wind-grid-arrow'+(calm?' wind-grid-calm':'')+'" style="--wind-color:'+color+';--wind-size:'+size+'px;transform:rotate('+deg+'deg)"><span></span></span>',iconSize:[44,44],iconAnchor:[22,22]});
-   L.marker([p.lat,p.lon],{icon,title:p.speed.toFixed(1)+' m/s · 풍향 '+Math.round(p.direction)+'°',keyboard:true}).bindPopup('<b>'+p.speed.toFixed(1)+' m/s</b><br>풍향 '+Math.round(p.direction)+'° (불어오는 방향)<br>지상 10m 모델 예보').addTo(layer);
+   const key=p.lat+','+p.lon,color=windColor(p.speed),bearing=windBearing(p.direction),size=windArrowSize(p.speed,map.getZoom?.()??6),calm=p.speed<.3;
+   const existing=markers.get(key),deg=existing?smoothWindRotation(existing.rotation,bearing):bearing;
+   const title=p.speed.toFixed(1)+' m/s · 풍향 '+Math.round(p.direction)+'°',popup='<b>'+p.speed.toFixed(1)+' m/s</b><br>풍향 '+Math.round(p.direction)+'° (불어오는 방향)<br>지상 10m 모델 예보';
+   seen.add(key);
+   if(existing){
+    const {marker}=existing,el=marker.getElement?.(),arrow=el?.querySelector('.wind-grid-arrow');existing.rotation=deg;
+    if(arrow){arrow.style.setProperty('--wind-color',color);arrow.style.setProperty('--wind-size',size+'px');arrow.style.transform='rotate('+deg+'deg)';arrow.classList.toggle('wind-grid-calm',calm);el.title=title;el.setAttribute('aria-label',title)}
+    if(marker.options)marker.options.title=title;marker.setPopupContent?.(popup);
+   }else{
+    const icon=L.divIcon({className:'wind-grid-icon',html:'<span class="wind-grid-arrow'+(calm?' wind-grid-calm':'')+'" style="--wind-color:'+color+';--wind-size:'+size+'px;transform:rotate('+deg+'deg)"><span></span></span>',iconSize:[44,44],iconAnchor:[22,22]});
+    const marker=L.marker([p.lat,p.lon],{icon,title,keyboard:true}).bindPopup(popup).addTo(layer);markers.set(key,{marker,rotation:deg});
+   }
   }
+  for(const [key,record] of markers)if(!seen.has(key)){layer.removeLayer(record.marker);markers.delete(key)}
   setMapMessage($('stamp'),f.points.length+'개 표본 · 지상 10m');controls();
  }
  async function ensureMap(){

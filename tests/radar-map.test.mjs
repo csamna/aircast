@@ -39,9 +39,9 @@ try{
  const finishAll=()=>{for(let i=0;i<images.length;i++){const cb=images[i].onload;if(cb)cb()}};
  assert.equal(fetchCount,0);player.setActive(true);await tick();assert.equal(fetchCount,1);assert.match(images[0].url,new RegExp(radarStamp(latest)));assert.equal(images.length,4);assert.equal(el('radar-map-play').disabled,true);images[0].onload();assert.match(el('radar-map-time').textContent,/KST/);
  finishAll();assert.equal(el('radar-map-play').disabled,false);
- const slider=el('radar-map-slider');slider.value='0';slider.oninput();assert.match(el('radar-map-stage').children[0].url,new RegExp(radarStamp(manifest.frames[0])));
- el('radar-map-next').onclick();assert.match(el('radar-map-stage').children[0].url,new RegExp(radarStamp(manifest.frames[1])));
- el('radar-map-loop').onclick();assert.match(el('radar-map-stage').children[0].url,new RegExp(radarStamp(manifest.frames[0])));await new Promise(r=>setTimeout(r,640));assert.match(el('radar-map-stage').children[0].url,new RegExp(radarStamp(manifest.frames[1])));el('radar-map-loop').onclick();
+ const slider=el('radar-map-slider');slider.value='0';slider.oninput();assert.match(el('radar-map-stage').children.at(-1).url,new RegExp(radarStamp(manifest.frames[0])));
+ el('radar-map-next').onclick();assert.match(el('radar-map-stage').children.at(-1).url,new RegExp(radarStamp(manifest.frames[1])));
+ el('radar-map-loop').onclick();assert.match(el('radar-map-stage').children.at(-1).url,new RegExp(radarStamp(manifest.frames[0])));await new Promise(r=>setTimeout(r,640));assert.match(el('radar-map-stage').children.at(-1).url,new RegExp(radarStamp(manifest.frames[1])));el('radar-map-loop').onclick();
  const n=images.length;buttons[1].onclick();await tick();assert.equal(saved.get('radarMapKind'),'snow');assert.match(images[n].url,/obs=RNSN/);images[n].onerror();finishAll();assert.match(el('radar-map-progress').textContent,/1장 로딩 실패/);
  const beforeRetry=images.length;await player.refresh(true);assert.equal(images.length,beforeRetry+1);finishAll();assert.equal(el('radar-map-progress').textContent,'');
  player.setActive(false);assert.equal(el('radar-map-stage').children.length,0);

@@ -308,8 +308,8 @@ footer details>div{margin-top:6px}
 #map-observed-panel[hidden],#map-forecast-panel[hidden],#map-radar-panel[hidden],#map-satellite-panel[hidden],#map-wind-panel[hidden]{display:none!important}
 .map-type-tabs{display:flex;width:fit-content;max-width:100%;margin:0 0 10px}
 .map-type-tabs button{white-space:normal}
-#forecast-map-stage,#radar-map-stage,#satellite-map-stage{height:clamp(310px,65vh,780px);display:flex;align-items:center;justify-content:center;border-radius:10px;background:var(--bg);overflow:hidden}
-#forecast-map-stage img,#radar-map-stage img,#satellite-map-stage img{display:block;max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain}
+#forecast-map-stage,#radar-map-stage,#satellite-map-stage{height:clamp(310px,65vh,780px);display:grid;grid-template: minmax(0,1fr)/minmax(0,1fr);place-items:center;border-radius:10px;background:var(--bg);overflow:hidden}
+#forecast-map-stage img,#radar-map-stage img,#satellite-map-stage img{grid-area:1/1;display:block;max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain}
 .forecast-map-timeline{display:grid;grid-template-columns:max-content minmax(0,1fr);align-items:center;gap:10px;height:22px;min-height:22px;margin:10px 0 6px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .forecast-map-timeline strong{font-size:14px;line-height:22px}.forecast-map-timeline small{font-size:11px;line-height:22px}
 .map-timeline-state{min-width:0;height:22px;overflow:hidden;text-align:right}
@@ -333,3 +333,10 @@ footer details>div{margin-top:6px}
 .wind-grid-arrow{display:grid;place-items:center;width:var(--wind-size);height:var(--wind-size);transform-origin:center;filter:drop-shadow(1px 0 0 #fff) drop-shadow(-1px 0 0 #fff) drop-shadow(0 1px 0 #fff) drop-shadow(0 -1px 0 #fff) drop-shadow(0 1px 1px #263338)}
 .wind-grid-arrow>span{display:block;width:70%;height:100%;background:var(--wind-color);clip-path:polygon(50% 0,100% 43%,68% 43%,68% 100%,32% 100%,32% 43%,0 43%)}
 .wind-grid-calm>span{width:12px;height:12px;border-radius:50%;clip-path:none}
+
+@keyframes map-frame-fade{from{opacity:0}to{opacity:1}}
+.map-frame-incoming{animation:map-frame-fade 150ms ease-out both}
+.wind-grid-arrow{transition:transform 150ms ease-out,width 150ms ease-out,height 150ms ease-out}
+.wind-grid-arrow>span{transition:background-color 150ms ease-out}
+.hourly,.aq-days,.forecast-graph-scroll{overflow-anchor:none}
+@media(prefers-reduced-motion:reduce){.map-frame-incoming{animation:none}.wind-grid-arrow,.wind-grid-arrow>span{transition:none}}

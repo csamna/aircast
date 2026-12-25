@@ -187,3 +187,38 @@ export function graphIndexAt(clientX,rect,viewWidth,left,plotWidth,count=24,spli
  if(x<left||x>left+plotWidth)return null;
  return Math.min(count-1,Math.max(0,Math.floor((x-left)/plotWidth*count)));
 }
+
+
+// Keep the current boundary at the left edge even on wide/foldable viewports.
+// Measure real content after clearing prior trailing padding; do not use an old pixel offset.
+export function forecastAnchorPlan(target,end,width){
+ const offset=Math.max(0,target||0),tail=offset>0?Math.max(0,Math.ceil(offset+width-end)):0;
+ return {offset,tail};
+}
+function placeForecastAnchor(scroll,measure){
+ if(!scroll||scroll.clientWidth<=0)return null;
+ scroll.style.paddingRight='0px';
+ const {target,end}=measure(),{offset,tail}=forecastAnchorPlan(target,end,scroll.clientWidth);
+ scroll.style.paddingRight=tail+'px';
+ scroll.scrollLeft=offset;
+ return {offset,tail};
+}
+const contentX=(scroll,el)=>scroll.scrollLeft+el.getBoundingClientRect().left-scroll.getBoundingClientRect().left-(scroll.clientLeft||0);
+export function alignHistoryCards(root,widths,force=false){
+ for(const anchor of root.querySelectorAll('.history-start')){
+  const scroll=anchor.parentElement,w=scroll?.clientWidth;
+  if(!w||(!force&&widths.get(scroll)===w))continue;
+  const last=scroll.lastElementChild;if(!last)continue;
+  placeForecastAnchor(scroll,()=>({target:contentX(scroll,anchor),end:contentX(scroll,last)+last.getBoundingClientRect().width}));
+  widths.set(scroll,w);
+ }
+}
+export function alignGraphStart(scroll,plot,count,first){
+ if(!plot||!count)return null;
+ return placeForecastAnchor(scroll,()=>{
+  const rect=plot.getBoundingClientRect(),svgWidth=Number(plot.dataset.plotSize),factor=svgWidth>0?rect.width/svgWidth:1,left=contentX(scroll,plot);
+  // The current y-axis gutter starts before the first future point.
+  const target=first>0?left+(Number(plot.dataset.plotLeft)+first*Number(plot.dataset.plotWidth)/count)*factor:0;
+  return {target,end:left+rect.width};
+ });
+}

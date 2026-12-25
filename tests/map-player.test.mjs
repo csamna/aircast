@@ -12,7 +12,7 @@ try{
  assert.equal($('play').disabled,true);assert.equal($('loop').disabled,true);
  images[0].onload();assert.equal($('time').textContent,'time 5');assert.equal($('progress').textContent,'영상 준비 1/6');assert.equal(images.length,3);
  finishAll();assert.equal(images.length,6);assert.equal($('play').disabled,false);assert.equal($('progress').textContent,'');
- $('play').onclick();assert.equal($('time').textContent,'time 0');await wait(150);assert.equal($('time').textContent,'time 5');assert.equal($('play').attrs['aria-pressed'],'false');assert.equal(images.length,6);
+ $('play').onclick();assert.equal($('time').textContent,'time 0');assert.equal($('stage').children.length,2);assert.equal($('stage').children[0].url,frames[5].url);assert.equal($('stage').children[1].className,'map-frame-incoming');await wait(150);assert.equal($('time').textContent,'time 5');assert.equal($('play').attrs['aria-pressed'],'false');assert.equal(images.length,6);await wait(190);assert.equal($('stage').children.length,1);
  $('loop').onclick();await wait(150);assert.equal($('loop').attrs['aria-pressed'],'true');assert.notEqual($('time').textContent,'time 5');assert.equal(images.length,6);
  $('loop').onclick();assert.equal($('loop').attrs['aria-pressed'],'false');const selected=$('time').textContent;await wait(50);assert.equal($('time').textContent,selected);
  $('slider').value='2';$('slider').oninput();assert.equal($('time').textContent,'time 2');

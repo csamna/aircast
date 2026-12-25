@@ -1,10 +1,10 @@
 import {setupAirMap} from './air-map.js';
 import {historyHours,historyDays,historicalRows,historyAir,historyWeather,historyWeatherDays,historyAirDays,asosStation} from './history.js';
 import {kasiSupported,selectSun} from './sun-data.js';
-import {hourlyModes,restoreHourlyModes,hourlyTimeline,dailyTimeline,maxProbability,graphMarkup,graphReadout,graphIndexAt,graphPointX} from './hourly-graphs.js';
+import {hourlyModes,restoreHourlyModes,hourlyTimeline,dailyTimeline,maxProbability,graphMarkup,graphReadout,graphIndexAt,graphPointX,alignHistoryCards,alignGraphStart} from './hourly-graphs.js';
 import {airSourceKeys,restoreCurrentAir,updateCurrentAir,currentAirView} from './air-cache.js';
 const DEFAULT_PROXY='https://aircast-api.csam-na.workers.dev';
-const VERSION='0.1.150', $=id=>document.getElementById(id), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const VERSION='0.1.151', $=id=>document.getElementById(id), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const defaults=[{id:'seoul',name:'서울 서대문구',lat:37.5791,lon:126.9368,station:'서대문구',area:'1100000000'},{id:'busan',name:'부산',lat:35.1796,lon:129.0756,station:'',area:'2600000000'},{id:'jeju',name:'제주',lat:33.4996,lon:126.5312,station:'',area:'5000000000'}];
 const catalog={weather:'현재 날씨',air:'미세먼지',hourly:'시간별 날씨',airHourly:'시간별 미세먼지',combinedHourly:'시간별 종합 예보',airDaily:'일별 미세먼지',combinedDaily:'일별 종합 예보',pollen:'꽃가루',week:'일별 날씨',sun:'일출·일몰'};
 function read(key,fallback){try{return JSON.parse(localStorage.getItem('aircast:'+key))??fallback}catch{return fallback}}
@@ -151,17 +151,25 @@ function drawHourlyGraphs(){
   const width=Math.floor(host.clientWidth);if(width<=0)continue;
   const mode=hourlyView[id],scale=airScale(),key=width+'|'+mode+'|'+prefs.airScale;
   if(host.dataset.renderKey===key)continue;
-  const priorScroll=host.querySelector('.forecast-graph-scroll'),scrollLeft=host.dataset.renderKey?.split('|')[1]===mode?priorScroll?.scrollLeft:undefined;
+  const priorScroll=host.querySelector('.forecast-graph-scroll'),priorKey=host.dataset.renderKey?.split('|'),scrollLeft=priorKey?.[0]===String(width)&&priorKey?.[1]===mode?priorScroll?.scrollLeft:undefined;
   host.innerHTML=graphMarkup(model.rows,model.kind,width,mode,scale,model.selected);
   host.dataset.renderKey=key;
-  const scroll=host.querySelector('.forecast-graph-scroll');if(scroll){const plot=scroll.querySelector('[data-hour-plot]'),first=model.rows.findIndex(r=>!r.past);scroll.scrollLeft=scrollLeft??(plot&&first>0?Number(plot.dataset.plotLeft)+first*Number(plot.dataset.plotWidth)/model.rows.length:0);}
+  const scroll=host.querySelector('.forecast-graph-scroll');if(scroll){const plot=scroll.querySelector('[data-hour-plot]'),first=model.rows.findIndex(r=>!r.past);alignGraphStart(scroll,plot,model.rows.length,first);if(scrollLeft!==undefined)scroll.scrollLeft=scrollLeft;}
  }
 }
 function scheduleHourlyGraphs(){
  if(hourlyGraphFrame!==null)return;
  hourlyGraphFrame=requestAnimationFrame(()=>{hourlyGraphFrame=null;drawHourlyGraphs()});
 }
-window.addEventListener('resize',scheduleHourlyGraphs,{passive:true});
+const historyCardWidths=new WeakMap();let historyAnchorFrame=null;
+function scheduleHistoryAnchors(){
+ if(historyAnchorFrame!==null)return;
+ historyAnchorFrame=requestAnimationFrame(()=>{historyAnchorFrame=null;alignHistoryCards($('dashboard'),historyCardWidths)});
+}
+function refreshForecastLayout(){scheduleHistoryAnchors();scheduleHourlyGraphs();scheduleDailyAlignment()}
+window.addEventListener('resize',refreshForecastLayout,{passive:true});
+if(typeof ResizeObserver!=='undefined'){let lastWidth=-1;const observer=new ResizeObserver(entries=>{const width=Math.round(entries[0]?.contentRect.width??0);if(width!==lastWidth){lastWidth=width;refreshForecastLayout()}});observer.observe($('dashboard'))}
+
 function setHourlyGraphIndex(section,index){
  const model=hourlyGraphModels[section.dataset.hourlyCard];if(!model?.rows[index])return;
  model.selected=index;
@@ -181,7 +189,7 @@ function handleHourlyGraphClick(e){
   hourlyView[id]=mode;write('hourlyView',hourlyView);
   section.querySelectorAll('[data-hourly-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.hourlyMode===mode)));
   section.querySelector('[data-hourly-cards]').hidden=mode!=='card';
-  if(mode==='card'){const marker=section.querySelector('.history-start');if(marker)marker.parentElement.scrollLeft+=marker.getBoundingClientRect().left-marker.parentElement.getBoundingClientRect().left;}
+  if(mode==='card')alignHistoryCards(section,historyCardWidths,true);
   const host=section.querySelector('[data-hourly-graph]');host.hidden=mode==='card';
   scheduleHourlyGraphs();return true;
  }
@@ -404,7 +412,7 @@ function render(){
  const sun=selectSun(p,data.official?.sun,data.weather);
  content.sun=card('일출 · 일몰',sun?'<div class="facts" style="grid-template-columns:1fr 1fr;margin:0;border:0;padding:0">'+fact('🌅 일출',esc(sun.sunrise))+fact('🌇 일몰',esc(sun.sunset))+'</div>'+sourceInfo('기준 날짜 '+sun.date,[['출처',sun.provider],['자료 유형','위치별 출몰시각 계산값'],['기준 지역',sun.location||null]]):empty('일출·일몰 정보 없음'),sun?.provider||'미제공');
  $('dashboard').innerHTML=prefs.order.filter(id=>prefs.enabled.includes(id)&&content[id]&&!(id==='pollen'&&prefs.hidePollen&&!pitems.some(([id])=>pollenInSeason(id)))).map(id=>content[id]).join('')||card('표시할 정보 없음',empty('설정에서 원하는 항목을 켜 주세요.'));
- $('dashboard').querySelectorAll('.history-start').forEach(el=>{const list=el.parentElement;list.scrollLeft+=el.getBoundingClientRect().left-list.getBoundingClientRect().left});
+ alignHistoryCards($('dashboard'),historyCardWidths,true);scheduleHistoryAnchors();
  scheduleDailyAlignment();
  scheduleHourlyGraphs();
  $('dashboard').onkeydown=handleHourlyGraphKey;
@@ -521,7 +529,7 @@ function settingsRows(){const root=$('moduleSettings');root.replaceChildren();dr
 $('settingsBtn').onclick=()=>{draft=structuredClone(prefs);settingsRows();$('pastHours').value=String(prefs.pastHours);$('pastDays').value=String(prefs.pastDays);$('asos').value=asosStation(selected());$('airScale').value=prefs.airScale;$('airForecastSource').value=prefs.airForecastSource;$('airRegion').value=selected().forecastRegion||'';$('weatherSource').value=prefs.weatherSource;$('airSource').value=prefs.airSource;$('weekSource').value=prefs.weekSource;$('theme').value=prefs.theme;$('marginTop').value=String(screenMargin(prefs.marginTop));$('marginBottom').value=String(screenMargin(prefs.marginBottom));$('proxy').value=prefs.proxy;$('hidePollen').checked=prefs.hidePollen;$('station').value=selected().station||'';$('area').value=selected().area||'';settingsBaseline=settingsSnapshot();settingsTabs.reset();$('settings').showModal()};
 $('saveSettings').onclick=()=>{let proxy=$('proxy').value.trim();if(proxy){try{const u=new URL(proxy);if(u.protocol!=='https:'||u.username||u.password||u.search||u.hash)throw Error();proxy=u.href.replace(/\/$/,'')}catch{settingsTabs.show('link');alert('HTTPS 중계 서버 주소만 입력하세요.');$('proxy').focus();return}}const area=$('area').value.trim();if(area&&!/^\d{10}$/.test(area)){settingsTabs.show('link');alert('지역코드는 숫자 10자리입니다.');$('area').focus();return}const asos=$('asos').value.trim();if(asos&&!/^\d{3}$/.test(asos)){settingsTabs.show('link');alert('기상 관측 지점번호는 숫자 3자리입니다.');$('asos').focus();return}let p=selected();if(p.asos!==asos||p.station!==$('station').value.trim()||p.area!==area||p.forecastRegion!==$('airRegion').value||prefs.proxy!==proxy){try{localStorage.removeItem('aircast:cache:'+p.id)}catch{}}p.asos=asos;p.station=$('station').value.trim();p.area=area;p.forecastRegion=$('airRegion').value;prefs={...draft,pastHours:historyHours($('pastHours').value),pastDays:historyDays($('pastDays').value),airForecastSource:$('airForecastSource').value,airScale:$('airScale').value,weatherSource:$('weatherSource').value,airSource:$('airSource').value,weekSource:$('weekSource').value,theme:$('theme').value,marginTop:screenMargin($('marginTop').value),marginBottom:screenMargin($('marginBottom').value),hidePollen:$('hidePollen').checked,proxy};persist();theme();applyScreenMargins();$('settings').close();refresh();mapController.update()};
 document.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>b.closest('dialog').close());
-const mapController=setupAirMap({getProxy:()=>prefs.proxy,getScale:()=>airScale(),getPlace:selected,read,write,onDashboard:()=>{scheduleHourlyGraphs();scheduleDailyAlignment()}});
+const mapController=setupAirMap({getProxy:()=>prefs.proxy,getScale:()=>airScale(),getPlace:selected,read,write,onDashboard:refreshForecastLayout});
 $('refresh').onclick=()=>{if(!updateLocked){if(mapController.isActive())mapController.refresh(true);else refresh()}};
 refresh();setInterval(()=>{if(document.visibilityState==='visible'&&!updateLocked){if(mapController.isActive())mapController.refresh();else if(!busy)refresh()}},15*60*1000);
 
