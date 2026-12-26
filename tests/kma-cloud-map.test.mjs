@@ -1,0 +1,34 @@
+import assert from 'node:assert/strict';
+import worker,{skyURL,skyTimes} from '../worker/index.js';
+import {kmaCloudURL,validateKmaCloud,fetchKmaCloud} from '../kma-cloud-map.js';
+const now=Date.parse('2026-12-26T00:23:00Z'),issue=Date.parse('2026-12-26T00:00:00Z'),hour=3600000,proxy='https://aircast.example',env={KMA_API_HUB_KEY:'test-hub-key'};
+const times=skyTimes(issue,now);assert.equal(times.length,6);assert.equal(times[0],issue+hour);assert.equal(times.at(-1),issue+6*hour);
+assert.equal(skyTimes(issue,issue+2.5*hour)[0],issue+3*hour);
+const u=skyURL(issue,times[0],env.KMA_API_HUB_KEY);
+assert.equal(u.origin,'https://apihub.kma.go.kr');assert.equal(u.pathname,'/api/typ03/cgi/dfs/nph-dfs_vsrt_ana2');assert.equal(u.searchParams.get('data1'),'SKY');assert.equal(u.searchParams.get('tm_fc'),'202612260900');assert.equal(u.searchParams.get('tm_ef'),'202612261000');
+const midnight=Date.parse('2026-12-26T14:40:00Z');assert.equal(skyURL(midnight,skyTimes(midnight,midnight)[0],'x').searchParams.get('tm_ef'),'202612270000');
+const png=new Uint8Array(24);png.set([137,80,78,71,13,10,26,10]);const dv=new DataView(png.buffer);dv.setUint32(16,600);dv.setUint32(20,640);
+const old={fetch:globalThis.fetch,caches:globalThis.caches,now:Date.now};
+try{
+ Date.now=()=>now;
+ let requests=[],cache=new Map(),waits=[];
+ globalThis.caches={default:{match:async k=>cache.get(k.url)?.clone(),put:async(k,v)=>{cache.set(k.url,v.clone())}}};
+ const ctx={waitUntil(p){waits.push(p)}};
+ globalThis.fetch=async url=>{requests.push(String(url));return new Response(url.searchParams.get('tm_ef')==='202612261200'?'missing':png,{headers:{'Content-Type':'image/png'}})};
+ let res=await worker.fetch(new Request(proxy+'/api?kmaCloud=1'),{},ctx);
+ assert.equal(res.status,503);assert.equal(requests.length,0);
+ res=await worker.fetch(new Request(proxy+'/api?kmaCloud=1'),env,ctx);assert.equal(res.status,200);
+ const data=await res.json();await Promise.all(waits);
+ assert.equal(data.issuedAt,issue);assert.equal(data.times.length,5);assert.equal(requests.length,6);
+ assert(!data.times.includes(issue+3*hour));assert(!JSON.stringify(data).includes(env.KMA_API_HUB_KEY));
+ const frames=validateKmaCloud(data,proxy,now).frames;assert.equal(frames.length,5);assert(!frames[0].url.includes('authKey'));
+ assert.equal(validateKmaCloud({...data,variable:'RN1'},proxy,now),null);
+ assert.equal(validateKmaCloud({...data,times:[issue]},proxy,now),null);
+ res=await worker.fetch(new Request(kmaCloudURL(proxy,issue,times[0])),env,ctx);assert.equal(res.status,200);assert.equal(requests.length,6);
+ res=await worker.fetch(new Request(kmaCloudURL(proxy,issue,issue+7*hour)),env,ctx);assert.equal(res.status,400);
+ res=await worker.fetch(new Request(kmaCloudURL(proxy,issue,issue-1)),env,ctx);assert.equal(res.status,400);
+ globalThis.fetch=async()=>new Response(JSON.stringify(data));assert.equal((await fetchKmaCloud(proxy,undefined,now)).frames.length,5);
+ globalThis.fetch=async()=>new Response('denied',{status:403});await assert.rejects(fetchKmaCloud(proxy,undefined,now),/활용신청/);
+ cache.clear();res=await worker.fetch(new Request(proxy+'/api?kmaCloud=1'),env,ctx);assert.equal(res.status,403);assert(!((await res.text()).includes(env.KMA_API_HUB_KEY)));
+}finally{Date.now=old.now;globalThis.fetch=old.fetch;globalThis.caches=old.caches}
+console.log('PASS: official SKY request, local midnight, future hours only, PNG filtering, cache, missing-key and auth error');

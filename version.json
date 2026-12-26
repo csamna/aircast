@@ -1,5 +1,5 @@
 {
-  "version": "0.1.162",
+  "version": "0.1.163",
   "files": [
     "index.html",
     "app.js",
@@ -21,7 +21,7 @@
     "wind-map.js",
     "unified-map.js",
     "rain-map.js",
-    "kma-rain-map.js"
+    "kma-rain-map.js",
+    "kma-cloud-map.js"
   ]
 }
-

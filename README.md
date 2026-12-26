@@ -166,3 +166,10 @@ Cloudflare Worker의 `worker/index.js`를 별도 배포해야 지도에 실측 �
 - Worker에 KV namespace(예: aircast-observations)를 만들고 binding 이름 **AIR_MAP_HISTORY**를 설정. Cron Trigger는 **15,45 * * * *** (UTC·KST 분은 동일, 하루 48회)로 설정한다. 기존 DATA_GO_KR_KEY와 KMA_API_HUB_KEY 유지. worker/index.js 별도 배포.
 - 저장소 구성 이후 시간별 관측이 축적되며 이전 전국 과거 데이터는 소급 생성하지 않는다. KV에 최대 48시간 보존, UI 최근 24시간 제공. 측정 시각이 정확히 같은 값만 묶고 고립된 지연 측정 시각은 제외(조회 측정소의 25% 이상). 결측·미수집 시간은 건너뛰고 현재/과거 자료는 실제 시간 기준으로 등급을 계산한다.
 - 통합 → 대기질 → 관측에서 가장 최근 관측을 기본으로, PM10/PM2.5 및 기존 1회/반복/시간 이동. 저장소 또는 새 Worker 미연결 시 기존 실측 지도 유지. 저장 상태 명시. 기존 지도와 대시보드는 변경하지 않는다.
+
+## 0.1.163 · 구름 예측 (하늘상태)
+- 통합 → 구름 → 관측은 기존 천리안 2A호 원본 영상, 예측은 기상청 **(그래픽) 초단기예보 분포도** SKY 원본 PNG를 사용한다. 실제 미래 위성 사진이나 연속적인 운량 백분율이 아니라 하늘상태 예보 분포이다.
+- 공식 API 명세: https://apihub.kma.go.kr/specs/09-forecast-warning/01-short-term-forecast/06-graphic-very-short-forecast-map/01-village-very-short-forecast-dist-map.yml
+- API허브 https://apihub.kma.go.kr/apiList.do?seqApi=10 → 단기예보 → 6. (그래픽) 초단기예보 분포도 활용신청. 기존 KMA_API_HUB_KEY Secret 재사용, worker/index.js 재배포. 기존 KV 및 Cron 설정 유지.
+- 최근 발표시각 후보를 제한해 조회하고 미래 정시 예보 최대 6시간의 원본 PNG를 캐시한다. 수신된 이미지에 대한 1회/반복 재생, 슬라이더, 이전/다음 기능은 공통 플레이어 사용. 인증 미설정 및 활용신청 실패 표시. 실제 이미지 내용 및 시각은 API 권한 설정 후 확인해야 한다.
+- 과거 미세먼지 수집은 유지하며 자료가 쌓인 후 유용성 판단 예정. 다음 순서는 바람 과거/현재 관측.

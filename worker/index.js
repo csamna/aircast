@@ -389,7 +389,56 @@ async function kmaQpf(req,u,env,ctx){
  return reply({error:'Recent QPF images unavailable'},502);
 }
 
+// KMA API Hub official SKY distribution chart. Both issue/valid times use the
+// KST convention in the documented ultra-short-range example (not satellite).
+const SKY_HOUR=3600000,SKY_STEP=600000;
+export function skyTimes(issue,now){
+ const first=(Math.floor(issue/SKY_HOUR)+1)*SKY_HOUR;
+ return Array.from({length:6},(_,i)=>first+i*SKY_HOUR).filter(t=>t>=now&&t<=issue+6*SKY_HOUR);
+}
+export function skyURL(issue,time,key){
+ const u=new URL('https://apihub.kma.go.kr/api/typ03/cgi/dfs/nph-dfs_vsrt_ana2');
+ u.search=new URLSearchParams({data0:'GEMD',data1:'SKY',tm_fc:radarKstStamp(issue),tm_ef:radarKstStamp(time),dtm:'H0',map:'G1',mask:'M',color:'E',size:'600',effect:'GTL',overlay:'S',zoom_rate:'2',zoom_level:'0',zoom_x:'0000000',zoom_y:'0000000',auto_man:'m',mode:'I',rand:'2937',authKey:key});
+ return u;
+}
+function skyTimeValid(issue,time,now){return Number.isSafeInteger(issue)&&issue%SKY_STEP===0&&issue<=now&&issue>=now-2*SKY_HOUR&&Number.isSafeInteger(time)&&time%SKY_HOUR===0&&time>issue&&time<=issue+6*SKY_HOUR}
+async function skyFrame(origin,issue,time,env,ctx){
+ const cache=caches.default,key=new Request(origin+'/cache/kma-sky-v1/'+issue+'/'+time),cached=await cache.match(key);
+ if(cached)return cached;
+ const r=await fetch(skyURL(issue,time,env.KMA_API_HUB_KEY),{signal:AbortSignal.timeout(4500),redirect:'error',headers:{Accept:'image/png'}});
+ if(r.status===401||r.status===403)throw Error('auth');
+ if(!r.ok||Number(r.headers.get('Content-Length'))>QPF_LIMIT||!/^image\/png(?:;|$)/i.test(r.headers.get('Content-Type')||''))return null;
+ const bytes=new Uint8Array(await r.arrayBuffer());if(qpfImageType(bytes)!=='image/png')return null;
+ const response=new Response(bytes,{headers:{...headers(),'Content-Type':'image/png','Cache-Control':'public,max-age=900'}});
+ ctx.waitUntil(cache.put(key,response.clone()));return response;
+}
+async function kmaCloud(req,u,env,ctx){
+ if(!env.KMA_API_HUB_KEY)return reply({error:'KMA_API_HUB_KEY not configured'},503);
+ const now=Date.now();
+ if(u.searchParams.has('issue')||u.searchParams.has('time')){
+  const issue=Number(u.searchParams.get('issue')),time=Number(u.searchParams.get('time'));
+  if(!skyTimeValid(issue,time,now))return reply({error:'Invalid SKY frame'},400);
+  try{return await skyFrame(u.origin,issue,time,env,ctx)||reply({error:'SKY image unavailable'},502)}catch(e){return reply({error:e.message==='auth'?'KMA API authorization required':'SKY image unavailable'},e.message==='auth'?403:502)}
+ }
+ const key=new Request(u.origin+'/cache/kma-sky-list-v1'),cache=caches.default,cached=await cache.match(key);if(cached)return cached;
+ if(env.API_LIMIT){const lim=await env.API_LIMIT.limit({key:req.headers.get('CF-Connecting-IP')||'unknown'});if(!lim.success)return reply({error:'Rate limit'},429)}
+ // 10-minute issue cycle, allow preparation time. Probe a bounded set of issues.
+ for(const issue of kmaRainCandidates(now).slice(2,5)){
+  const times=skyTimes(issue,now);if(!times.length)continue;
+  try{
+   // Check first frame before parallel fetching the remainder; list only successful PNGs.
+   const first=await skyFrame(u.origin,issue,times[0],env,ctx);if(!first)continue;
+   const rest=await Promise.allSettled(times.slice(1).map(async time=>await skyFrame(u.origin,issue,time,env,ctx)?time:null));
+   const available=[times[0],...rest.filter(r=>r.status==='fulfilled'&&r.value!==null).map(r=>r.value)];
+   const response=reply({source:'KMA',variable:'SKY',issuedAt:issue,fetchedAt:now,times:available});
+   response.headers.set('Cache-Control','public,max-age=120');ctx.waitUntil(cache.put(key,response.clone()));return response;
+  }catch(e){if(e.message==='auth')return reply({error:'KMA API authorization required'},403)}
+ }
+ return reply({error:'Recent SKY images unavailable'},502);
+}
+
 export default {async scheduled(event,env,ctx){ctx.waitUntil(collectAirMap(env,ctx))},async fetch(req,env,ctx){const u=new URL(req.url);if(req.method==='OPTIONS')return new Response(null,{headers:headers()});if(req.method!=='GET'||u.pathname!=='/api')return reply({error:'Not found'},404);
+ if(u.searchParams.get('kmaCloud')==='1')return kmaCloud(req,u,env,ctx);
  if(u.searchParams.get('kmaQpf')==='1')return kmaQpf(req,u,env,ctx);
  if(u.searchParams.get('kmaRain')==='1')return kmaRainMap(req,u,env,ctx);
  if(u.searchParams.get('satelliteMap')==='1')return satelliteMap(req,u,env,ctx);
