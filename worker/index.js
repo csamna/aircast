@@ -396,16 +396,16 @@ export function skyTimes(issue,now){
  const first=(Math.floor(issue/SKY_HOUR)+1)*SKY_HOUR;
  return Array.from({length:6},(_,i)=>first+i*SKY_HOUR).filter(t=>t>=now&&t<=issue+6*SKY_HOUR);
 }
-export function skyURL(issue,time,key){
+export function skyURL(issue,time,key,variable='SKY'){
  const u=new URL('https://apihub.kma.go.kr/api/typ03/cgi/dfs/nph-dfs_vsrt_ana2');
- u.search=new URLSearchParams({data0:'GEMD',data1:'SKY',tm_fc:radarKstStamp(issue),tm_ef:radarKstStamp(time),dtm:'H0',map:'G1',mask:'M',color:'E',size:'600',effect:'GTL',overlay:'S',zoom_rate:'2',zoom_level:'0',zoom_x:'0000000',zoom_y:'0000000',auto_man:'m',mode:'I',rand:'2937',authKey:key});
+ u.search=new URLSearchParams({data0:'GEMD',data1:variable,tm_fc:radarKstStamp(issue),tm_ef:radarKstStamp(time),dtm:'H0',map:'G1',mask:'M',color:'E',size:'600',effect:'GTL',overlay:'S',zoom_rate:'2',zoom_level:'0',zoom_x:'0000000',zoom_y:'0000000',auto_man:'m',mode:'I',rand:'2937',authKey:key});
  return u;
 }
 function skyTimeValid(issue,time,now){return Number.isSafeInteger(issue)&&issue%SKY_STEP===0&&issue<=now&&issue>=now-2*SKY_HOUR&&Number.isSafeInteger(time)&&time%SKY_HOUR===0&&time>issue&&time<=issue+6*SKY_HOUR}
-async function skyFrame(origin,issue,time,env,ctx){
- const cache=caches.default,key=new Request(origin+'/cache/kma-sky-v1/'+issue+'/'+time),cached=await cache.match(key);
+async function skyFrame(origin,issue,time,env,ctx,variable='SKY'){
+ const cache=caches.default,key=new Request(origin+'/cache/'+(variable==='SKY'?'kma-sky-v1':'kma-wind-fc-v1/'+variable)+'/'+issue+'/'+time),cached=await cache.match(key);
  if(cached)return cached;
- const r=await fetch(skyURL(issue,time,env.KMA_API_HUB_KEY),{signal:AbortSignal.timeout(4500),redirect:'error',headers:{Accept:'image/png'}});
+ const r=await fetch(skyURL(issue,time,env.KMA_API_HUB_KEY,variable),{signal:AbortSignal.timeout(4500),redirect:'error',headers:{Accept:'image/png'}});
  if(r.status===401||r.status===403)throw Error('auth');
  if(!r.ok||Number(r.headers.get('Content-Length'))>QPF_LIMIT||!/^image\/png(?:;|$)/i.test(r.headers.get('Content-Type')||''))return null;
  const bytes=new Uint8Array(await r.arrayBuffer());if(qpfImageType(bytes)!=='image/png')return null;
@@ -437,7 +437,92 @@ async function kmaCloud(req,u,env,ctx){
  return reply({error:'Recent SKY images unavailable'},502);
 }
 
+// Wind forecast: use the same authorized ultra-short forecast distribution API
+// as SKY. Its documented wv variable is requested first; WSD (speed only) is
+// disclosed explicitly if the wind vector image cannot be retrieved.
+const WIND_FC_VARS=['wv','WSD'];
+async function kmaWindForecast(req,u,env,ctx){
+ if(!env.KMA_API_HUB_KEY)return reply({error:'KMA_API_HUB_KEY not configured'},503);
+ const now=Date.now();
+ if(u.searchParams.has('issue')||u.searchParams.has('time')||u.searchParams.has('variable')){
+  const issue=Number(u.searchParams.get('issue')),time=Number(u.searchParams.get('time')),variable=u.searchParams.get('variable');
+  if(!WIND_FC_VARS.includes(variable)||!skyTimeValid(issue,time,now))return reply({error:'Invalid wind forecast frame'},400);
+  try{return await skyFrame(u.origin,issue,time,env,ctx,variable)||reply({error:'Wind forecast image unavailable'},502)}catch(e){return reply({error:e.message==='auth'?'KMA API authorization required':'Wind forecast image unavailable'},e.message==='auth'?403:502)}
+ }
+ const cache=caches.default,key=new Request(u.origin+'/cache/kma-wind-fc-list-v1'),cached=await cache.match(key);if(cached)return cached;
+ if(env.API_LIMIT){const lim=await env.API_LIMIT.limit({key:req.headers.get('CF-Connecting-IP')||'unknown'});if(!lim.success)return reply({error:'Rate limit'},429)}
+ // Probe recent publication times; do not mix speed-only and vector frames.
+ for(const issue of kmaRainCandidates(now).slice(2,5)){
+  const times=skyTimes(issue,now);if(!times.length)continue;
+  for(const variable of WIND_FC_VARS){
+   try{
+    const first=await skyFrame(u.origin,issue,times[0],env,ctx,variable);if(!first)continue;
+    const rest=await Promise.allSettled(times.slice(1).map(async time=>await skyFrame(u.origin,issue,time,env,ctx,variable)?time:null));
+    const available=[times[0],...rest.filter(r=>r.status==='fulfilled'&&r.value!==null).map(r=>r.value)];
+    const response=reply({source:'KMA',variable,issuedAt:issue,fetchedAt:now,times:available});
+    response.headers.set('Cache-Control','public,max-age=120');ctx.waitUntil(cache.put(key,response.clone()));return response;
+   }catch(e){if(e.message==='auth')return reply({error:'KMA API authorization required'},403)}
+  }
+ }
+ return reply({error:'Recent wind forecast images unavailable'},502);
+}
+
+// Historic AWS wind-vector originals by observation time. No archive or cron
+// required. Fixed map and units; use official objective-analysis image.
+const WIND_OBS_STEP=10*60000,WIND_OBS_INTERVAL=30*60000,WIND_OBS_RANGE=6*3600000;
+export function awsWindCandidates(now){
+ const t=Math.floor((now-5*60000)/WIND_OBS_STEP)*WIND_OBS_STEP;
+ return [t,t-WIND_OBS_STEP,t-2*WIND_OBS_STEP];
+}
+export function awsWindTimes(latest,now){
+ const t=Math.floor(latest/WIND_OBS_INTERVAL)*WIND_OBS_INTERVAL;
+ return [...new Set([latest,...Array.from({length:12},(_,i)=>t-i*WIND_OBS_INTERVAL)])].filter(v=>v>=now-WIND_OBS_RANGE&&v<=latest).sort((a,b)=>a-b);
+}
+export function awsWindURL(time,key){
+ const u=new URL('https://apihub.kma.go.kr/api/typ03/cgi/aws3/nph-aws_min_img2');
+ u.search=new URLSearchParams({obs:'wv_10m',tm:radarKstStamp(time),val:'1',stn:'1',obj:'mq',ws_ms:'ms',map:'D3',grid:'2',legend:'1',size:'600',authKey:key});return u;
+}
+function awsWindTimeValid(time,now){
+ return Number.isSafeInteger(time)&&time%WIND_OBS_STEP===0&&time<=now&&time>=now-WIND_OBS_RANGE-10*60000&&(time%WIND_OBS_INTERVAL===0||time>=now-60*60000);
+}
+async function awsWindFrame(origin,time,env,ctx){
+ const cache=caches.default,key=new Request(origin+'/cache/kma-wind-obs-v1/'+time),cached=await cache.match(key);if(cached)return cached;
+ const r=await fetch(awsWindURL(time,env.KMA_API_HUB_KEY),{signal:AbortSignal.timeout(4500),redirect:'error',headers:{Accept:'image/png'}});
+ if(r.status===401||r.status===403)throw Error('auth');
+ if(!r.ok||Number(r.headers.get('Content-Length'))>QPF_LIMIT||!/^image\/png(?:;|$)/i.test(r.headers.get('Content-Type')||''))return null;
+ const bytes=new Uint8Array(await r.arrayBuffer());if(qpfImageType(bytes)!=='image/png')return null;
+ const response=new Response(bytes,{headers:{...headers(),'Content-Type':'image/png','Cache-Control':'public,max-age=21600'}});
+ ctx.waitUntil(cache.put(key,response.clone()));return response;
+}
+async function kmaWindObservation(req,u,env,ctx){
+ if(!env.KMA_API_HUB_KEY)return reply({error:'KMA_API_HUB_KEY not configured'},503);
+ const now=Date.now();
+ if(u.searchParams.has('time')){
+  const time=Number(u.searchParams.get('time'));
+  if(!awsWindTimeValid(time,now))return reply({error:'Invalid wind observation frame'},400);
+  try{return await awsWindFrame(u.origin,time,env,ctx)||reply({error:'Wind observation image unavailable'},502)}catch(e){return reply({error:e.message==='auth'?'KMA API authorization required':'Wind observation image unavailable'},e.message==='auth'?403:502)}
+ }
+ const cache=caches.default,key=new Request(u.origin+'/cache/kma-wind-obs-list-v1'),cached=await cache.match(key);if(cached)return cached;
+ if(env.API_LIMIT){const lim=await env.API_LIMIT.limit({key:req.headers.get('CF-Connecting-IP')||'unknown'});if(!lim.success)return reply({error:'Rate limit'},429)}
+ for(const latest of awsWindCandidates(now)){
+  try{
+   if(!await awsWindFrame(u.origin,latest,env,ctx))continue;
+   const available=[latest],targets=awsWindTimes(latest,now).filter(t=>t!==latest);
+   // Only verified images enter the list; bounded simultaneous connections.
+   for(let i=0;i<targets.length;i+=4){
+    const batch=targets.slice(i,i+4),found=await Promise.allSettled(batch.map(async t=>await awsWindFrame(u.origin,t,env,ctx)?t:null));
+    available.push(...found.filter(r=>r.status==='fulfilled'&&r.value!==null).map(r=>r.value));
+   }
+   const response=reply({source:'KMA-AWS',variable:'wv_10m',fetchedAt:now,times:available.sort((a,b)=>a-b)});
+   response.headers.set('Cache-Control','public,max-age=120');ctx.waitUntil(cache.put(key,response.clone()));return response;
+  }catch(e){if(e.message==='auth')return reply({error:'KMA API authorization required'},403)}
+ }
+ return reply({error:'Recent wind observation images unavailable'},502);
+}
+
 export default {async scheduled(event,env,ctx){ctx.waitUntil(collectAirMap(env,ctx))},async fetch(req,env,ctx){const u=new URL(req.url);if(req.method==='OPTIONS')return new Response(null,{headers:headers()});if(req.method!=='GET'||u.pathname!=='/api')return reply({error:'Not found'},404);
+ if(u.searchParams.get('kmaWindObs')==='1')return kmaWindObservation(req,u,env,ctx);
+ if(u.searchParams.get('kmaWindFc')==='1')return kmaWindForecast(req,u,env,ctx);
  if(u.searchParams.get('kmaCloud')==='1')return kmaCloud(req,u,env,ctx);
  if(u.searchParams.get('kmaQpf')==='1')return kmaQpf(req,u,env,ctx);
  if(u.searchParams.get('kmaRain')==='1')return kmaRainMap(req,u,env,ctx);
