@@ -375,3 +375,14 @@ footer details>div{margin-top:6px}
 .unified-time-range{display:flex;justify-content:space-between;gap:8px;min-height:16px;margin:3px 0 0;font-variant-numeric:tabular-nums}
 #unified-info{flex:1;min-width:0;font-size:11px}
 @media(max-width:480px){#unified-geo-stage,#unified-map-stage{height:clamp(280px,55vh,520px)}.unified-selector{gap:5px}.unified-selector button{padding:7px 9px;font-size:12px}}
+
+/* Official observation palette shown only as a reference for matching WSD PNGs. */
+.kma-wind-reference{width:min(100%,420px);display:grid;gap:4px;color:var(--muted)}
+.kma-wind-reference-title{text-align:center;font-size:11px;line-height:1.35}
+.kma-wind-reference-title span{color:var(--muted);margin-left:5px}
+.kma-wind-reference-bar{display:flex;height:9px;overflow:hidden;border-radius:3px}
+.kma-wind-reference-bar i{flex:1;width:auto;height:100%;border-radius:0}
+.kma-wind-reference-ticks{position:relative;height:14px;font-size:10px;font-variant-numeric:tabular-nums}
+.kma-wind-reference-ticks span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+.kma-wind-reference-ticks span:first-child{transform:none}
+.kma-wind-reference-ticks span:last-child{transform:translateX(-100%)}

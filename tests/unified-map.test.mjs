@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {normalizeUnifiedSelection as norm,unifiedLayer} from '../unified-map.js';
+import {normalizeUnifiedSelection as norm,unifiedLayer,kmaWindReferenceLegend} from '../unified-map.js';
 import {setupMapPlayer} from '../map-player.js';
 assert.equal(unifiedLayer(norm()).id,'airObs');
 assert.equal(unifiedLayer(norm({topic:'air',mode:'fc'})).id,'airFc');
@@ -28,3 +28,9 @@ for(const v of ['unified','observed','forecast','radar','satellite','wind'])asse
 const version=JSON.parse(fs.readFileSync(new URL('../version.json',import.meta.url),'utf8'));
 assert.ok(version.files.includes('unified-map.js'));
 console.log('PASS: unified topic/mode availability, data playback, snapshot, legacy tabs and PWA manifest');
+
+const wsdLegend=kmaWindReferenceLegend('WSD');
+assert.equal((wsdLegend.match(/<i style=/g)||[]).length,31);
+assert.ok(wsdLegend.includes('관측 범례 참고')&&wsdLegend.includes('예측 구간 미확인'));
+assert.equal(kmaWindReferenceLegend('wv'),'원본 영상에 범례 미제공');
+assert.equal(kmaWindReferenceLegend(undefined),'원본 영상에 범례 미제공');

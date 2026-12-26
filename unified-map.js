@@ -28,6 +28,15 @@ export function unifiedLayer(s){
  if(s.topic==='wind'&&s.mode==='fc'&&s.windSource==='kma')return {id:'windFc',title:'초단기 바람 예측',provider:'기상청',ttl:300000,source:'기상청 API허브 · 초단기예보 분포도 · 원본 지도'};
  return {id:'wind',title:'바람 예보',provider:'Open-Meteo',geo:true,ttl:1800000,source:'Open-Meteo · 지상 10m 모델 예보 · 약 1° 간격 · 화살표는 불어가는 방향'};
 }
+// KMA AWS official observation legend, sampled from the original PNG.
+// The forecast WSD PNG has the identical ordered palette, but its numerical
+// thresholds are not published in the forecast API specification: reference only.
+const KMA_WIND_REFERENCE_COLORS=['#ffea6e','#ffdc1f','#f9cd00','#e0b900','#ccaa00','#69fc69','#1ef31e','#00d500','#00a400','#008000','#87d9ff','#3ec1ff','#07abff','#008dde','#0077b3','#b3b4de','#8081c7','#4c4eb1','#1f219d','#000390','#da87ff','#c23eff','#ad07ff','#9200e4','#7f00bf','#fa8585','#f63e3e','#ee0b0b','#d50000','#bf0000','#333333'];
+export function kmaWindReferenceLegend(variable){
+ if(variable!=='WSD')return '원본 영상에 범례 미제공';
+ const ticks=[[0,'0'],[5,'1'],[10,'3.5'],[15,'6'],[20,'10'],[25,'35'],[30,'60']];
+ return '<div class="kma-wind-reference"><div class="kma-wind-reference-title">풍속 (m/s) · 관측 범례 참고 <span>예측 구간 미확인</span></div><div class="kma-wind-reference-bar" aria-hidden="true">'+KMA_WIND_REFERENCE_COLORS.map(c=>'<i style="background:'+c+'"></i>').join('')+'</div><div class="kma-wind-reference-ticks">'+ticks.map(([i,v])=>'<span style="left:'+(i/31*100)+'%">'+v+'</span>').join('')+'</div></div>';
+}
 const OBS_HOUR=3600000;
 export function validateAirHistoryMap(d,validMapPayload,now=Date.now()){
  if(d?.source!=='AirKorea'||!Number.isFinite(d.fetchedAt)||!Array.isArray(d.frames)||d.frames.length>24)return null;
@@ -59,6 +68,7 @@ export function setupUnifiedMap({loadLeaflet,getProxy,getScale,getPlace,read,wri
   if(id==='airObs'){const scale=getScale();el.innerHTML=scale.labels.map((v,i)=>'<span><i style="background:var(--'+esc(scale.colors[i])+')"></i>'+esc(v)+'</span>').join('')+'<span><i class="map-missing"></i>이전 관측 / 미제공</span>'}
   else if(id==='rainFc')el.innerHTML=RAIN_BANDS.map(b=>'<span><i style="background:'+b.color+';border:1px solid #80939a"></i>'+b.label+'</span>').join('')+'<span>mm</span><span><i style="background:#9ca3a8"></i>미제공</span>';
   else if(id==='wind')el.innerHTML=['0–2','2–5','5–9','9–14','14+'].map((v,i)=>'<span><i style="background:'+WIND_COLORS[i]+'"></i>'+v+'</span>').join('')+'<span>m/s</span>';
+  else if(id==='windFc'||id==='cloudFc')el.textContent='원본 영상에 범례 미제공';
   else el.textContent='색상 범례는 원본 영상에 표시됩니다.';
  }
  function controls(){
@@ -183,6 +193,7 @@ export function setupUnifiedMap({loadLeaflet,getProxy,getScale,getPlace,read,wri
   else if(spec.id==='windFc'){
    frames=data.frames.filter(f=>f.time>=Date.now());detail='발표 '+format(data.issue);position=0;
    $('unified-title').textContent=data.variable==='WSD'?'초단기 풍속 예측':spec.title;
+   $('unified-legend').innerHTML=kmaWindReferenceLegend(data.variable);
    $('unified-info').textContent=data.variable==='WSD'?'바람 벡터 미제공 · 풍속 분포도 · 최대 6시간':'1시간 간격 · 최대 6시간 예측';
   }
   else if(spec.id==='rainFc'){frames=data;detail='1시간 누적 강수량';position=0}
